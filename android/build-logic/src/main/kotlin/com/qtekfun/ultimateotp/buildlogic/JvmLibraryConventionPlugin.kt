@@ -26,6 +26,7 @@ class JvmLibraryConventionPlugin : Plugin<Project> {
             extensions.configure<KotlinJvmProjectExtension> {
                 compilerOptions {
                     jvmTarget.set(JVM_TARGET)
+                    languageVersion.set(KOTLIN_LANGUAGE)
                     allWarningsAsErrors.set(true)
                 }
             }

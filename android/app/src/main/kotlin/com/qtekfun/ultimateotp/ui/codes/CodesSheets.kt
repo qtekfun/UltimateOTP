@@ -29,7 +29,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,13 +54,13 @@ fun CodesSheets(
     on: CodesActions,
 ) {
     if (ui.addSheet) {
-        ModalBottomSheet(onDismissRequest = { on.onAddSheet(false) }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(onDismissRequest = { on.onAddSheet(false) }) {
             AddSheetContent(onChoose = on.onAdd)
         }
     }
     val menuItem = items.firstOrNull { it.id == ui.menuId }
     if (menuItem != null) {
-        ModalBottomSheet(onDismissRequest = { on.onMenu(null) }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(onDismissRequest = { on.onMenu(null) }) {
             ItemMenuContent(
                 item = menuItem,
                 onEdit = { on.onEdit(menuItem.id) },
