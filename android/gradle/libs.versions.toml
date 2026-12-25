@@ -6,7 +6,7 @@
 # HTTP goes through OkHttp + kotlinx-serialization (no Retrofit), like UltimateTunes.
 
 [versions]
-agp = "9.4.1"
+agp = "9.5.3"
 kotlin = "2.5.0"
 ksp = "2.3.16"
 hilt = "2.61"
