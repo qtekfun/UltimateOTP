@@ -21,7 +21,7 @@ datastore = "1.2.1"
 biometric = "1.1.0"
 camerax = "1.6.2"
 zxing = "3.5.4"
-libsodium = "0.9.5"
+libsodium = "0.9.6"
 # Compile-time only (PasswordKdf); the runtime JNA is the one the libsodium bindings bring.
 jna = "5.19.1"
 okhttp = "5.5.1"
