@@ -11,14 +11,19 @@ import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import java.io.File
 
 internal const val COMPILE_SDK = 37
+internal const val COMPILE_SDK_MINOR = 1
 internal const val TARGET_SDK = 37
 
 /** Android 8.0: the Keystore features the vault needs (AES-GCM keys, user authentication). */
 internal const val MIN_SDK = 26
 internal val JVM_TARGET = JvmTarget.JVM_17
+
+/** Hilt 2.61 cannot read Kotlin 2.5 metadata yet. */
+internal val KOTLIN_LANGUAGE = KotlinVersion.KOTLIN_2_4
 internal val JAVA_VERSION = JavaVersion.VERSION_17
 
 /**
@@ -27,7 +32,10 @@ internal val JAVA_VERSION = JavaVersion.VERSION_17
  */
 internal fun Project.configureAndroid(android: CommonExtension) {
     android.apply {
-        compileSdk = COMPILE_SDK
+        // Compose 1.13 is built against API 37.1.
+        compileSdk {
+            version = release(COMPILE_SDK) { minorApiLevel = COMPILE_SDK_MINOR }
+        }
         defaultConfig.minSdk = MIN_SDK
 
         compileOptions.apply {
@@ -50,6 +58,7 @@ internal fun Project.configureAndroid(android: CommonExtension) {
     extensions.configure<KotlinAndroidProjectExtension> {
         compilerOptions {
             jvmTarget.set(JVM_TARGET)
+            languageVersion.set(KOTLIN_LANGUAGE)
             allWarningsAsErrors.set(true)
         }
     }

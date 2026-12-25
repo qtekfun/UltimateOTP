@@ -26,6 +26,7 @@ import com.qtekfun.ultimateotp.R
  * A password field with a show/hide eye, so a mistyped password can be checked before it encrypts
  * everything. It starts hidden, and the choice survives a rotation or a fold/unfold.
  */
+@Suppress("DEPRECATION") // Moving to TextFieldState means moving the forms' state too.
 @Composable
 fun PasswordField(
     value: String,
