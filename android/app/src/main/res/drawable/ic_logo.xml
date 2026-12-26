@@ -1,37 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-FileCopyrightText: 2026 UltimateOTP contributors -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The in-app logo: the mark of the launcher icon, cropped to its bounds, transparent background. -->
+<!-- The in-app logo: the padlock of the launcher icon, cropped to its bounds, transparent background. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="96dp"
     android:height="96dp"
-    android:viewportWidth="52"
-    android:viewportHeight="52">
-    <group android:translateX="-28" android:translateY="-28">
+    android:viewportWidth="54"
+    android:viewportHeight="54">
+    <group android:translateX="-27" android:translateY="-23.12">
         <path
-            android:pathData="M75.67,50.18A22,22 0,1 1,57.82 32.33"
-            android:strokeWidth="7"
-            android:strokeLineCap="round">
-            <aapt:attr name="android:strokeColor">
-                <gradient
-                    android:startX="32"
-                    android:startY="32"
-                    android:endX="76"
-                    android:endY="76"
-                    android:type="linear">
-                    <item android:color="#FF1FB86A" android:offset="0.0" />
-                    <item android:color="#FF8CF0B4" android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
+            android:fillColor="#FF7FA814"
+            android:pathData="M38.25,43.5V39.5A15.75,15.75 0 0 1 69.75,39.5V43.5H62.25V39.5A8.25,8.25 0 0 0 45.75,39.5V43.5Z" />
         <path
-            android:pathData="M54,54L63.2,44.8"
-            android:strokeColor="#FF8CF0B4"
-            android:strokeWidth="5"
-            android:strokeLineCap="round" />
+            android:fillColor="#FF22350A"
+            android:pathData="M39,45.5H69A8,8 0 0 1 77,53.5V68.5A8,8 0 0 1 69,76.5H39A8,8 0 0 1 31,68.5V53.5A8,8 0 0 1 39,45.5Z" />
         <path
-            android:fillColor="#FFE6EAF0"
-            android:pathData="M54,54m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0" />
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M38.4,57.5A3.6,3.6 0 1 1 45.6,57.5A3.6,3.6 0 1 1 38.4,57.5ZM50.4,57.5A3.6,3.6 0 1 1 57.6,57.5A3.6,3.6 0 1 1 50.4,57.5ZM62.4,57.5A3.6,3.6 0 1 1 69.6,57.5A3.6,3.6 0 1 1 62.4,57.5Z" />
+        <path
+            android:fillColor="#FFFF6B3D"
+            android:pathData="M40.4,66.5H55.4A2,2 0 0 1 57.4,68.5V68.5A2,2 0 0 1 55.4,70.5H40.4A2,2 0 0 1 38.4,68.5V68.5A2,2 0 0 1 40.4,66.5Z" />
+        <path
+            android:fillColor="#FF647254"
+            android:pathData="M59.6,66.5H67.6A2,2 0 0 1 67.6,70.5H59.6Z" />
     </group>
 </vector>

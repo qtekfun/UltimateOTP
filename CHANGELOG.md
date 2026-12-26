@@ -14,6 +14,16 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-27
+
+Android `versionCode` 11. Tag `v0.8.0`. The server and its API do not change.
+
+### Changed
+
+- **New icon**: a padlock that shows a code and the time it has left, on lime. Also on the splash screen, inside the
+  app and as a themed icon.
+- The name under the icon is now **OTP**. In the phone's settings the app is still UltimateOTP.
+
 ### Security
 
 - Guava 33.7.2 in the app, and newer versions of the build tools and of the libraries they bring: no known

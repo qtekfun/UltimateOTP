@@ -3,6 +3,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="app_name" translatable="false">UltimateOTP</string>
+    <!-- The name under the icon on the home screen. Everywhere else the app keeps its full name, app_name. -->
+    <string name="launcher_name" translatable="false">OTP</string>
     <string name="welcome_title">Your codes, on your own terms</string>
     <string name="welcome_body">A private authenticator that works offline and syncs only if you want it to.</string>
     <string name="welcome_signup">Create account</string>
