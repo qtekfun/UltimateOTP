@@ -31,8 +31,9 @@ CI (`.github/workflows/ci.yml`) runs on every push and pull request: `server`, `
 which still runs `./gradlew check assembleRelease` itself; a tag should only be pushed from a
 commit whose CI is green, because `release.yml` does not run layers 8 and 9.
 
-`.github/workflows/security.yml` runs the security scans on the same events and once a week, because a
-vulnerability can be published without a change here. Each one is a script that also runs locally (Docker):
+It also runs the security scans, and all of it once a week, because a vulnerability can be published without a change
+here. `apk-security` waits for `android` and scans the APK that job built; `server-security` starts a throwaway server.
+Each scan is a script that also runs locally (Docker):
 
 | Scan | Script | Fails on |
 |---|---|---|

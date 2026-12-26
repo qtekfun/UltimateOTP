@@ -3,13 +3,16 @@
 
 # Continuous integration: every push and pull request runs the test suite that docs/testing.md
 # describes. The jobs are independent (a failure in one does not hide the others) and none of them
-# publishes anything; releases stay in release.yml and the security scans in security.yml.
+# publishes anything; releases stay in release.yml. It also runs once a week: a vulnerability can be
+# published without a change here.
 #
 #   server        ruff, format check, pytest with coverage floor, OpenAPI validation
 #   android       ./gradlew check (detekt, ktlint, lint, licenses, JVM tests, Robolectric UI tests,
 #                 Kover floors) and the check that R8 kept what is reached by name
 #   contract      the Android sync engine against the real Python server (two processes, HTTP)
 #   device        the minified release build on an emulator against a real server
+#   apk-security     after android, over its APK: MobSF, gitleaks, known vulnerabilities in what ships
+#   server-security  OWASP ZAP against a throwaway server, every route of the contract
 #   actionlint    the workflow files
 #   gitleaks      secrets in the history
 name: CI
@@ -20,6 +23,8 @@ on:
   push:
     branches: [master]
   pull_request:
+  schedule:
+    - cron: "23 5 * * 1"
 
 permissions:
   contents: read
@@ -101,6 +106,69 @@ jobs:
             android/**/build/reports/tests
             android/**/build/reports/kover
             android/**/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Keep the APK and the list of its libraries for the apk-security job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-apk
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/reports/licensee/androidRelease/artifacts.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # After the build, over the very APK it produced: nothing is compiled twice.
+  apk-security:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-apk
+          path: android/app/build
+
+      - name: Known vulnerabilities in the dependencies
+        run: tools/security/scan-deps.sh
+
+      - name: Static analysis of the APK
+        if: ${{ !cancelled() }}
+        run: tools/security/scan-apk.sh android/app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: security-apk
+          path: |
+            build/security/*.json
+            build/security/deps-*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  server-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ZAP against the API
+        run: tools/security/scan-server.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: security-server
+          path: |
+            build/security/zap/zap.html
+            build/security/zap/zap.json
           if-no-files-found: ignore
           retention-days: 7
 
