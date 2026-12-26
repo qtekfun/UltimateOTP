@@ -89,6 +89,10 @@ and `UOTP_EMAIL_VERIFICATION=disabled`; the emulator reaches it at `10.0.2.2:804
 journey is a fresh install that logs in with the first one's email and password (Gradle uninstalls
 between runs), so password derivation, the SRP proof and the key unwrap run for real.
 
+**Until 2026-12-26 the journeys never ran.** R8 removed from the app parts of the Kotlin library that the test APK
+borrows from it, the instrumentation died at start, and Gradle reported zero tests as a success.
+`app/proguard-smoke.pro` keeps those parts (in this build type only), and a run of zero tests now fails.
+
 **Journeys** (`android/app/src/androidTest/.../smoke`):
 
 | Test | Steps | Blocking |
