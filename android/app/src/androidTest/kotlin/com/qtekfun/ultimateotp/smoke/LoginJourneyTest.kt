@@ -30,13 +30,13 @@ class LoginJourneyTest {
         app.waitFor("Send code")
         app.fill(0, app.serverUrl)
         app.fill(1, app.email)
-        app.tap("Send code")
+        app.tapAfterScrolling("Send code")
 
         // No emailed code on this server: straight to the password.
         app.waitFor("Sign in")
         app.assertAlive("after Send code")
         app.fill(0, app.password)
-        app.tap("Sign in")
+        app.tapAfterScrolling("Sign in")
 
         // The password opened nothing: the 24 words do.
         app.waitFor("Your 24 recovery words", AppDriver.DERIVE_MS)

@@ -37,28 +37,29 @@ class SignUpJourneyTest {
 
         // Tap 1 (the first crash on the phone): creating the local vault and opening the form.
         app.tap("Create account")
-        app.waitFor("I already have an account: log in")
+        app.waitFor("Your email and server")
         app.assertAlive("after tapping Create account")
 
         // Server and email, then the code. Verification is off on this server: the code is carried, not checked.
         app.fill(0, app.serverUrl)
         app.fill(1, app.email)
-        app.tap("Send code")
+        app.tapAfterScrolling("Send code")
         app.waitFor("Next")
         app.assertAlive("after Send code")
         app.fill(0, "123456")
-        app.tap("Next")
+        app.tapAfterScrolling("Next")
 
         // Password: derived on the device (Argon2id, the rung chosen from free memory), then the 24 words.
-        app.waitFor("Deriving the key from your password takes a few seconds on purpose.")
+        app.waitFor("Choose a password")
         app.fill(0, app.password)
         app.fill(1, app.password)
-        app.tap("Next")
-        app.waitFor("Your recovery key", AppDriver.DERIVE_MS)
+        app.tapAfterScrolling("Next")
+        app.waitFor("Save your recovery key", AppDriver.DERIVE_MS)
         app.assertAlive("after deriving the key (the second crash on the phone)")
         val shown = app.visibleText()
         val words =
-            Regex("""\b(\d{1,2})\. ([a-z]+)""")
+            // The grid describes itself as "1, word, 2, word, …".
+            Regex("""\b(\d{1,2}), ([a-z]+)""")
                 .findAll(shown)
                 .associate { it.groupValues[1].toInt() to it.groupValues[2] }
                 .toSortedMap()

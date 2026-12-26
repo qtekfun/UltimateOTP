@@ -105,6 +105,29 @@ class AppDriver {
         val field = fields().getOrNull(index) ?: giveUp("no text field #$index. On screen: ${visibleText()}")
         field.click()
         field.text = value
+        // The keyboard covers the buttons below, and a swipe over it would type.
+        device.waitForIdle()
+        if ("mInputShown=true" in device.executeShellCommand("dumpsys input_method")) {
+            device.pressBack()
+            device.waitForIdle()
+        }
+    }
+
+    /** From the empty codes screen: "Add your first account", "Import", paste [uri]. */
+    fun addFirstEntry(uri: String) {
+        tap("Add your first account")
+        tap("Import")
+        fill(0, uri)
+        tapAfterScrolling("Add")
+    }
+
+    /** The card of an entry is one node to accessibility: its description says issuer, account and code. */
+    fun waitForCard(account: String): String =
+        waitFor(By.descContains(account), STEP_MS, "the card of '$account'").contentDescription.orEmpty()
+
+    fun openSettings() {
+        waitFor(By.desc("More actions")).click()
+        tap("Settings")
     }
 
     /** Every text on screen, for failure messages (never secrets: the screens show none until asked). */

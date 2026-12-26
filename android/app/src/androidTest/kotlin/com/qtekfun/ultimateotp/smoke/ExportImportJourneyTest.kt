@@ -29,14 +29,11 @@ class ExportImportJourneyTest {
         app.launch()
         app.waitFor("Use without a server").click()
         app.waitFor("UltimateOTP")
-        app.waitFor(By.desc("Add account")).click()
-        app.waitFor("Paste").click()
-        app.fill(0, "otpauth://totp/Smoke:bob@example.org?secret=JBSWY3DPEHPK3PXQ&issuer=Smoke")
-        app.tap("Add")
-        app.waitFor("bob@example.org")
+        app.addFirstEntry("otpauth://totp/Smoke:bob@example.org?secret=JBSWY3DPEHPK3PXQ&issuer=Smoke")
+        app.waitForCard("bob@example.org")
 
-        app.waitFor(By.desc("Settings")).click()
-        app.tap("Encrypted export (.uotp)")
+        app.openSettings()
+        app.tapAfterScrolling("Encrypted export")
         app.waitFor("Export password (at least 8 characters)")
         app.fill(0, app.password)
         app.fill(1, app.password)
@@ -50,7 +47,7 @@ class ExportImportJourneyTest {
         app.assertAlive("after the export")
 
         // Open-document picker: pick that file again.
-        app.tap("Import a file (UltimateOTP, Ente Auth, otpauth list)")
+        app.tapAfterScrolling("Import from a file")
         val file = app.device.wait(Until.findObject(By.textContains("ultimateotp-export")), PICKER_MS)
         assertTrue("the exported file is not offered by the picker", file != null)
         file.click()

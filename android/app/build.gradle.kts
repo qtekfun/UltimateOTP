@@ -143,8 +143,22 @@ tasks.withType<Test>().configureEach {
 // the journeys were green in CI for months without running. No test run, no green.
 listOf("debug", "smoke").forEach { buildType ->
     val taskName = "connected${buildType.replaceFirstChar(Char::uppercase)}AndroidTest"
+    val results = layout.buildDirectory.dir("outputs/androidTest-results/connected/$buildType")
+    // Each run overwrites the reports of the one before: the log is where a failure stays readable.
+    val printFailures =
+        tasks.register("print${taskName.replaceFirstChar(Char::uppercase)}Failures") {
+            doLast {
+                results
+                    .get()
+                    .asFile
+                    .walk()
+                    .filter { it.name.startsWith("TEST-") && it.extension == "xml" }
+                    .flatMap { Regex("(?s)<failure>(.*?)</failure>").findAll(it.readText()) }
+                    .forEach { println("Failed on the device: ${it.groupValues[1]}") }
+            }
+        }
     tasks.matching { it.name == taskName }.configureEach {
-        val results = layout.buildDirectory.dir("outputs/androidTest-results/connected/$buildType")
+        finalizedBy(printFailures)
         doLast {
             val ran =
                 results
