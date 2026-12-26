@@ -48,6 +48,13 @@ object Statements {
         sealed: ByteArray,
     ): ByteArray = lines("UOTP-SEAL-v1", accountId, keyEpoch, recipientDeviceId, sha256B64u(sealed))
 
+    /** The devices that get the key of [keyEpoch] (crypto-format.md §5.5). */
+    fun roster(
+        accountId: String,
+        keyEpoch: Long,
+        deviceIds: Collection<String>,
+    ): ByteArray = lines("UOTP-ROSTER-v1", accountId, keyEpoch, deviceIds.sorted().joinToString(","))
+
     fun device(
         accountId: String,
         deviceId: String,

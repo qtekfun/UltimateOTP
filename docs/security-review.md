@@ -9,8 +9,14 @@ For an external reviewer (a firm or a volunteer). Version of this document: writ
 tag `v0.1.2` plus the 0.2.0 changes; crypto format 1.1, API contract 1.1.0. Facts below were read from the
 repository on the date of writing; where something was not verified it says so.
 
+Internal review of 2026-12-26 (fixed in 0.7.0, contract 2.1.0): what a pairing link, a hostile server, a stolen
+unlocked phone and another app on the phone could do. See the changelog and crypto-format §5.2, §5.4, §5.5 and §8. Known
+and accepted: an emailed code from the account's mailbox, together with a signed-in device, is enough to change the
+password or the email or to delete the account (that is the way back in for a forgotten password; it never opens the
+vault), and a device can sign out the others without a proof, so that a lost phone can be cut off at once.
+
 Status of the project: early development, **never reviewed by anyone outside the project**. One
-maintainer, written with an AI coding assistant. That is the reason for this document.
+maintainer. That is the reason for this document.
 
 Reading order: this file, then [crypto-format.md](crypto-format.md) (normative, byte level),
 [design.md](design.md) section 2 and 3 (threat model, design rationale; where it differs from the format
@@ -163,7 +169,7 @@ State them plainly; a reviewer should not have to discover them.
    recovery wrap. X-Wing is still an Internet draft; its two parts (FIPS 203 and RFC 7748) are not. Ed25519
    and SRP are not post-quantum (decision 27).
 9. **Old backups stay readable with the old vault key** after a rotation (accepted, design.md 3.6).
-10. **Single maintainer, AI-assisted code.** Review should assume that plausible-looking code can be
+10. **Single maintainer.** Review should assume that plausible-looking code can be
     wrong in subtle ways, and that tests were written by the same process as the code.
 11. **Server rate limiting** assumes a reverse proxy supplying a trustworthy client IP
     (`X-Forwarded-For` depth is configurable); behind a misconfigured proxy all clients share a bucket.

@@ -277,11 +277,18 @@ sealed keys signed by a pinned, non-revoked device:
 
 - the device pins itself; the bootstrap device starts the set;
 - a device added by pairing is pinned when its certificate verifies with a pinned approver;
-- the joining device pins the approver whose key it read from the QR code (§5.4);
+- the joining device pins the approver whose keys it read from the QR code (§5.4);
 - devices with `enrolled_via` `token` or `bootstrap` that no pinned device vouched for are shown
   with a warning and pinned only after the user confirms them on this device (the server could
-  otherwise inject a device of its own). A device enrolled by password or recovery key trusts the
-  device list it finds at enrollment and flags it the same way (trust on first use).
+  otherwise inject a device of its own). A device enrolled by password or recovery key accepts the
+  commits of the devices it finds at enrollment (trust on first use) and flags them the same way.
+
+Accepting a device's commits and giving it the vault key are two different things. A device is **confirmed**
+when its X-Wing key is pinned too: it was in the certificate of a confirmed device, in the QR code, or the user
+confirmed it here. Only confirmed devices get a new vault key (§8), always under the pinned key and never under
+the one the server lists. To confirm one, the user compares six words made from the device's own keys, which that device shows
+for itself: `words` of §5.4 with its Ed25519 key in the place of both. A certificate made by a device that is trusted but not
+confirmed makes the new one trusted, not confirmed. A revocation seen once is final.
 
 ### 5.3 Sealed vault key (contract: `SealedVaultKey`)
 
@@ -301,8 +308,8 @@ recipient fails the AEAD: ML-KEM never says that a ciphertext is wrong, it gives
 ### 5.4 Pairing a new device (QR + 6 words; contract: `/otp/v1/pairings`)
 
 1. Existing device **A** calls `POST /otp/v1/pairings` and shows a QR code:
-   `uotp://pair?v=1&s=<server base URL, percent-encoded>&p=<pairing_id>&k=<pairing secret>&a=<b64u A.ed25519_pk>`.
-   The QR carries A's whole public key (43 characters), not a shortened fingerprint.
+   `uotp://pair?v=1&s=<server base URL, percent-encoded>&p=<pairing_id>&k=<pairing secret>&a=<b64u A.ed25519_pk>&m=<b64u SHA-256(A.kem_pk)>`.
+   The QR carries A's whole signing key (43 characters), not a shortened fingerprint, and the hash of its X-Wing key.
 2. New device **B** scans it, generates its keys and calls `.../join`. It immediately shows the
    six SAS words.
 3. A gets the `pairing` event, reads B's keys with `GET /otp/v1/pairings/{id}` and shows the six
@@ -317,11 +324,28 @@ recipient fails the AEAD: ML-KEM never says that a ciphertext is wrong, it gives
    approves only if they match.
 4. A calls `.../approve` with B's device certificate (§5.2) and `VK` sealed to B (§5.3).
 5. B polls `.../result`, checks that `approver.ed25519_public_key` equals the key in the QR,
-   verifies the certificate and the seal signature with it, opens the seal, pins A, pulls the
+   verifies the certificate and the seal signature with it and, **once the user has confirmed the words on B
+   too**, opens the seal, pins A, pulls the
    vault and verifies its head (signed by a pinned device) before trusting any item.
+
+Whoever made the QR code gets what B uploads. So B only starts from a code scanned in the app, never from a
+`uotp://pair` link that a page or another app opens; it first shows the server and how many entries it will upload; it
+refuses if it already has an account; and it stores nothing (not even its own new keys) before the last step.
 
 Without another device, B logs in with the password (§4.4) or an enrollment token, and opens the vault
 key with the recovery key (kind 2).
+
+### 5.5 Roster of a rotation (contract: `Roster`)
+
+```
+roster_signature = Ed25519(rotating device, lines("UOTP-ROSTER-v1", account_id, key_epoch,
+                                                  device ids in ascending order joined with ","))
+```
+
+The server says which devices are revoked and signs nothing, so it could hide a revocation. The roster is the
+rotating device's own word on who got the key. Two limits remain: between a revocation and the rotation that
+follows, the others only have the server's word; and a device added after the rotation cannot tell from the
+roster whether an older device it is shown was revoked, so it should look at its list of devices.
 
 ## 6. Vault items
 
@@ -412,10 +436,15 @@ signature = Ed25519(signer, lines("UOTP-HEAD-v1", account_id, version, key_epoch
 ## 8. Rotation (after revoking a device; contract: `POST /otp/v1/vault/rotate`)
 
 1. The rotating device asks for the 24 words and checks them against the current recovery wrap.
-2. It generates `VK_{e+1}`, re-encrypts every live item for `version = base + 1` and
-   `key_epoch = e+1`, seals `VK_{e+1}` to every active device (§5.3), re-creates the
+2. It stops if any device that is not revoked is not confirmed (§5.2): the user confirms or revokes it first.
+   Then it generates `VK_{e+1}`, re-encrypts every live item for `version = base + 1` and
+   `key_epoch = e+1`, seals `VK_{e+1}` to every active device (§5.3) under its pinned key, signs the list of them (§5.5), re-creates the
    recovery wrap and signs the new head. The password record is not touched.
-3. Everything goes in one atomic request; the server deletes older wraps and sealed keys.
+3. Everything goes in one atomic request, with a fresh proof of the password or the emailed code; the server
+   deletes older wraps and sealed keys.
+4. Another device takes the new key only if the epoch is higher than its own, the seal, the list and the new head
+   verify with a trusted device, and it is in the list. It installs the key after all that, and stops trusting every device
+   that is not in the list.
 
 Old blobs kept in old backups stay readable with the old `VK` (accepted in `design.md` §3.6).
 

@@ -19,6 +19,7 @@ import com.qtekfun.ultimateotp.core.sync.SyncResult
 import com.qtekfun.ultimateotp.core.sync.account.ReauthProof
 import com.qtekfun.ultimateotp.core.sync.api.ApiException
 import com.qtekfun.ultimateotp.core.sync.api.PairingDevice
+import com.qtekfun.ultimateotp.core.sync.api.PairingResult
 import com.qtekfun.ultimateotp.core.sync.api.SessionInfo
 import com.qtekfun.ultimateotp.core.vault.VaultRepository
 import com.qtekfun.ultimateotp.sync.SyncController
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -66,9 +68,16 @@ sealed interface SyncStep {
         val words: List<String>,
     ) : SyncStep
 
-    /** New device: these words must match the other screen; waiting for approval. */
+    /** New device: before joining, which server it is and how many entries will be uploaded to it. */
+    data class ConfirmJoin(
+        val link: PairLink,
+        val entries: Int,
+    ) : SyncStep
+
+    /** New device: these words must match the other screen. Once [approved] there, they are confirmed here. */
     data class JoinWaiting(
         val words: List<String>,
+        val approved: Boolean = false,
     ) : SyncStep
 
     data class Failed(
@@ -81,7 +90,20 @@ sealed interface SyncStep {
         val what: DoneKind,
     ) : SyncStep
 
-    enum class Reason { NETWORK, WRONG_SECRET, LAN_ONLY, REJECTED_STATE, REFUSED, SERVER, LOGIN_UNAVAILABLE, INSECURE_URL, UNEXPECTED }
+    enum class Reason {
+        NETWORK,
+        WRONG_SECRET,
+        LAN_ONLY,
+        REJECTED_STATE,
+        REFUSED,
+        SERVER,
+        LOGIN_UNAVAILABLE,
+        INSECURE_URL,
+        UNEXPECTED,
+        PAIR_LINK_OUTSIDE,
+        HAS_ACCOUNT,
+        CONFIRM_DEVICES,
+    }
 
     enum class DoneKind { ENROLLED, PAIRED, PAIRING_DECLINED, ROTATED, UPLOADED, PASSWORD_CHANGED }
 }
@@ -129,14 +151,33 @@ class SyncViewModel
             }
         }
 
-        /** A `uotp://` link scanned or opened: pairing (join) or an enrollment token. */
+        /**
+         * A `uotp://` link: pairing or an enrollment token. Pairing hands this vault to the account of
+         * whoever made the link, so it only starts from a code [scanned] in the app, never from a
+         * link that a page or another app opened, and only after the user has seen where it goes.
+         */
         fun handleLink(
             link: String,
-            label: String,
+            scanned: Boolean,
             onEnrollLink: (EnrollLink) -> Unit,
         ) {
-            PairLink.parse(link)?.let { return join(it, label) }
-            EnrollLink.parse(link)?.let(onEnrollLink)
+            val pair = PairLink.parse(link)
+            when {
+                pair == null -> EnrollLink.parse(link)?.let(onEnrollLink)
+                scanned -> confirmJoin(pair)
+                else -> _step.value = SyncStep.Failed(SyncStep.Reason.PAIR_LINK_OUTSIDE)
+            }
+        }
+
+        private fun confirmJoin(link: PairLink) {
+            viewModelScope.launch {
+                _step.value =
+                    if (vault.account() != null) {
+                        SyncStep.Failed(SyncStep.Reason.HAS_ACCOUNT)
+                    } else {
+                        SyncStep.ConfirmJoin(link, vault.items.first().size)
+                    }
+            }
         }
 
         /**
@@ -285,49 +326,59 @@ class SyncViewModel
                 SyncStep.Done(SyncStep.DoneKind.PAIRING_DECLINED)
             }
 
-        private fun join(
+        private class Approved(
+            val joined: JoinedPairing,
+            val label: String,
+            val result: PairingResult,
+        )
+
+        private var approved: Approved? = null
+
+        /** The user accepted [SyncStep.ConfirmJoin]: joins and waits for the other device. Nothing is stored yet. */
+        fun join(
             link: PairLink,
             label: String,
         ) {
-            viewModelScope.launch {
-                _step.value = SyncStep.Busy(SyncStep.Busy.Kind.WORKING)
-                var joined: JoinedPairing? = null
-                val failed =
-                    attempt {
-                        // Saves this device's keys first thing, which may need the user to authenticate.
-                        when (val r = gate.run { engine.joinPairing(link, label) }) {
-                            is GateResult.Done -> joined = r.value
-                            else -> Unit
+            poll?.cancel()
+            poll =
+                viewModelScope.launch {
+                    _step.value = SyncStep.Busy(SyncStep.Busy.Kind.WORKING)
+                    _step.value =
+                        attempt {
+                            when (val r = gate.run { engine.joinPairing(link, label) }) {
+                                is GateResult.Done -> waitForApproval(r.value, label)
+                                else -> SyncStep.Idle
+                            }
                         }
-                        SyncStep.Idle
-                    }
-                val pairing = joined
-                if (pairing == null) {
-                    _step.value = failed
-                    return@launch
                 }
-                _step.value = SyncStep.JoinWaiting(pairing.sasWords)
-                _step.value =
-                    attempt {
-                        // Adopting the key may need the user to authenticate after a long wait; the
-                        // server's answer can be read again, so the wait is simply resumed.
-                        when (val r = gate.run { engine.awaitPairing(pairing, label) }) {
-                            is GateResult.Done -> {
-                                if (r.value) {
-                                    controller.syncNow()
-                                    SyncStep.Done(SyncStep.DoneKind.PAIRED)
-                                } else {
-                                    SyncStep.Done(SyncStep.DoneKind.PAIRING_DECLINED)
-                                }
-                            }
+        }
 
-                            else -> {
-                                SyncStep.Idle
-                            }
-                        }
-                    }
-                runRefresh()
+        private suspend fun waitForApproval(
+            joined: JoinedPairing,
+            label: String,
+        ): SyncStep {
+            _step.value = SyncStep.JoinWaiting(joined.sasWords)
+            val result = engine.awaitPairing(joined) ?: return SyncStep.Done(SyncStep.DoneKind.PAIRING_DECLINED)
+            approved = Approved(joined, label, result)
+            return SyncStep.JoinWaiting(joined.sasWords, approved = true)
+        }
+
+        /** The words match on both screens: only now does this vault become part of the account. */
+        fun finishJoin() {
+            val pairing = approved ?: return
+            run {
+                engine.adoptPairing(pairing.joined, pairing.label, pairing.result)
+                approved = null
+                controller.syncNow()
+                SyncStep.Done(SyncStep.DoneKind.PAIRED)
             }
+        }
+
+        /** The words differ, or the user changed their mind: the answer is thrown away. */
+        fun abandonJoin() {
+            poll?.cancel()
+            approved = null
+            _step.value = SyncStep.Done(SyncStep.DoneKind.PAIRING_DECLINED)
         }
 
         // ---- account ------------------------------------------------------------------------------
@@ -340,9 +391,9 @@ class SyncViewModel
                 _sessions.value = runCatching { engine.sessions().associateBy { it.deviceId } }.getOrDefault(_sessions.value)
             }
 
-        fun trust(deviceId: String) =
+        fun trust(device: DeviceView) =
             viewModelScope.launch {
-                gate.attempt { engine.trustDevice(deviceId) }
+                gate.attempt { engine.trustDevice(device) }
                 loadDevices()
             }
 
@@ -353,14 +404,19 @@ class SyncViewModel
                 SyncStep.Idle
             }
 
-        /** Needs the 24 words: the new vault key is wrapped for them again. */
-        fun rotate(recoveryWords: String) =
-            run {
-                when (engine.rotate(recoveryWords)) {
-                    is SyncResult.Synced -> SyncStep.Done(SyncStep.DoneKind.ROTATED)
-                    else -> SyncStep.Failed(SyncStep.Reason.REJECTED_STATE)
-                }
+        /** Needs the 24 words, since the new vault key is wrapped for them again, and a fresh proof. */
+        fun rotate(
+            recoveryWords: String,
+            proof: ReauthProof,
+        ) = run(SyncStep.Busy.Kind.DERIVING_KEY) {
+            // Left empty: an account without a password nor an email has nothing to prove.
+            val given = proof.takeUnless { it is ReauthProof.Password && it.password.isEmpty() }
+            when (engine.rotate(recoveryWords, given)) {
+                is SyncResult.Synced -> SyncStep.Done(SyncStep.DoneKind.ROTATED)
+                is SyncResult.DevicesToConfirm -> SyncStep.Failed(SyncStep.Reason.CONFIRM_DEVICES)
+                else -> SyncStep.Failed(SyncStep.Reason.REJECTED_STATE)
             }
+        }
 
         /** Decision 12: re-seed a server restored from an old backup with this device's copy. */
         fun uploadLocalCopy() =

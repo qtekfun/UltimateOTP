@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: UltimateOTP sync API
-  version: 2.0.0
+  version: 2.1.0
   license:
     name: GPL-3.0-or-later
     identifier: GPL-3.0-or-later
@@ -12,10 +12,21 @@ info:
     The `/otp/v1` API of the UltimateOTP server: a dumb, versioned store of end-to-end encrypted blobs
     with device-key authentication and live change notifications (docs/design.md §4, docs/decisions.md).
 
-    **Contract version 2.0.0.** Breaking changes get a new path prefix; within one prefix fields are only
+    **Contract version 2.1.0.** Breaking changes get a new path prefix; within one prefix fields are only
     added, never renamed or removed, and clients must ignore unknown response fields, unknown SSE event
     types and unknown values of `enrolled_via`. 2.0.0 is the one exception: it breaks 1.x and keeps `/otp/v1`,
     because no 1.x server was in use when it was made.
+
+    Changes in 2.1.0 (security review). Only `POST /vault/rotate` asks for more than before, so a 2.0.0 app
+    keeps syncing but cannot rotate:
+    - `POST /vault/rotate` needs `reauth` (`403 reauth_required`), like `PUT /account/keys`, and
+      `roster_signature`: the list of devices that get the new key, signed by the device that rotates.
+      `GET /account/keys` returns it as `roster`, and a device that adopts the new key stops trusting every
+      device that is not in it (docs/crypto-format.md §5.5).
+    - An emailed code is only good for what it was asked for: a login, a sign-up or a confirmation.
+    - `429 account_locked` also answers a handshake that was open before the lockout, and
+      `POST /srp/session` checks the emailed code before it says that an account is locked.
+    - Revoking a device cancels the enrollment tokens and pairings it had created and nobody had used.
 
     Changes in 2.0.0 (owner decisions 25 and 26), breaking:
     - **Post-quantum vault key delivery**: `x25519_public_key` becomes `kem_public_key` everywhere, an X-Wing
@@ -840,7 +851,11 @@ paths:
         - every item that is live after the commit must be in `upserts` (re-encrypted with the new key);
         - `device_keys` must hold exactly one sealed vault key for every active device, the caller included;
         - `keys` holds the recovery wrap for the new epoch, and no password record;
+        - `roster_signature` signs the list of those devices (`Roster`);
         - wraps of older epochs are deleted and `rotation_required` goes back to false.
+
+        Needs a fresh proof in `reauth` (the emailed code or the SRP proof of the current password), else
+        `403 reauth_required`; only an account that can give neither may leave it out.
       requestBody:
         required: true
         content:
@@ -854,8 +869,10 @@ paths:
               schema: {$ref: '#/components/schemas/VaultHead'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/VersionConflict'}
         '413': {$ref: '#/components/responses/TooLarge'}
+        '429': {$ref: '#/components/responses/RateLimited'}
 
   /otp/v1/vault/history:
     get:
@@ -1067,7 +1084,7 @@ components:
     BadRequest:
       description: |
         The request is malformed or refused by a rule: `invalid_request`, `invalid_head_signature`,
-        `invalid_device_signature`, `invalid_seal_signature`, `bad_version`, `empty_commit`, `unknown_item`,
+        `invalid_device_signature`, `invalid_seal_signature`, `invalid_roster_signature`, `bad_version`, `empty_commit`, `unknown_item`,
         `duplicate_item`, `too_many_items`, `keys_required`, `incomplete_rotation`.
       content:
         application/problem+json:
@@ -1678,6 +1695,25 @@ components:
         device_key:
           description: This device's sealed vault key for the current epoch, if one was uploaded
           oneOf: [{$ref: '#/components/schemas/SealedVaultKey'}, {type: 'null'}]
+        roster:
+          description: Who got the key of the current epoch; null until the first rotation
+          oneOf: [{$ref: '#/components/schemas/Roster'}, {type: 'null'}]
+
+    Roster:
+      type: object
+      description: |
+        The devices that got the vault key of `key_epoch`, signed by the device that rotated:
+        `signature = Ed25519(signed_by, "UOTP-ROSTER-v1\n<account_id>\n<key_epoch>\n" + the device ids in
+        ascending order joined with commas)`. Devices paired or enrolled later are not in it.
+      required: [key_epoch, device_ids, signed_by, signature]
+      properties:
+        key_epoch: {type: integer, minimum: 2}
+        device_ids:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/DeviceIdValue'}
+        signed_by: {$ref: '#/components/schemas/DeviceIdValue'}
+        signature: {$ref: '#/components/schemas/Signature'}
 
     PutKeysRequest:
       type: object
@@ -1878,7 +1914,7 @@ components:
 
     RotateRequest:
       type: object
-      required: [base_version, new_key_epoch, head, keys, device_keys]
+      required: [base_version, new_key_epoch, head, keys, device_keys, roster_signature]
       additionalProperties: false
       properties:
         base_version: {type: integer, minimum: 0}
@@ -1899,6 +1935,10 @@ components:
           type: array
           minItems: 1
           items: {$ref: '#/components/schemas/DeviceKeyInput'}
+        roster_signature:
+          description: The `signature` of `Roster` over the device ids of `device_keys`
+          $ref: '#/components/schemas/Signature'
+        reauth: {$ref: '#/components/schemas/Reauth'}
 
     Item:
       type: object
@@ -1947,6 +1987,7 @@ components:
         code:
           type: string
           enum: [invalid_request, invalid_head_signature, invalid_device_signature, invalid_seal_signature,
+                 invalid_roster_signature,
                  bad_version, empty_commit, unknown_item, duplicate_item, too_many_items, keys_required,
                  incomplete_rotation, invalid_signature, stale_request, replayed_request, device_revoked,
                  invalid_token, enrollment_network_denied, forbidden, not_found, keys_exist,

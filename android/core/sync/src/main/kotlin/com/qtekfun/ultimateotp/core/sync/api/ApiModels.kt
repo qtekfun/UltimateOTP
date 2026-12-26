@@ -6,7 +6,7 @@ package com.qtekfun.ultimateotp.core.sync.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// Models of contracts/openapi.yaml (/otp/v1, contract 2.0.0). Unknown fields are ignored.
+// Models of contracts/openapi.yaml (/otp/v1, contract 2.1.0). Unknown fields are ignored.
 
 @Serializable
 data class ServerInfo(
@@ -80,6 +80,16 @@ data class AccountKeys(
     @SerialName("password_kdf") val passwordKdf: String? = null,
     @SerialName("recovery_wrap") val recoveryWrap: String,
     @SerialName("device_key") val deviceKey: SealedVaultKeyDto? = null,
+    val roster: RosterDto? = null,
+)
+
+/** The devices that got the key of [keyEpoch], signed by the device that rotated. */
+@Serializable
+data class RosterDto(
+    @SerialName("key_epoch") val keyEpoch: Long,
+    @SerialName("device_ids") val deviceIds: List<String>,
+    @SerialName("signed_by") val signedBy: String,
+    val signature: String,
 )
 
 @Serializable
@@ -224,6 +234,8 @@ data class RotateRequest(
     val deletes: List<String> = emptyList(),
     val keys: KeyBundleDto,
     @SerialName("device_keys") val deviceKeys: List<DeviceKeyInput>,
+    @SerialName("roster_signature") val rosterSignature: String,
+    val reauth: Reauth? = null,
 )
 
 @Serializable

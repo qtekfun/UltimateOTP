@@ -3,12 +3,16 @@
 
 package com.qtekfun.ultimateotp.util
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
+import android.os.SystemClock
 import com.qtekfun.ultimateotp.di.AppScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -41,29 +45,47 @@ class SecureClipboard
             clearJob?.cancel()
             clearJob =
                 scope.launch {
-                    delay(settings.current().clipboardClearSeconds * MILLIS)
-                    launch(Dispatchers.Main) { clearIfOurs(clipboard) }
+                    val wait = settings.current().clipboardClearSeconds * MILLIS
+                    // The timer of this process is the exact one; the alarm is for when the process is gone.
+                    alarms()?.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + wait + ALARM_SLACK, clearIntent())
+                    delay(wait)
+                    launch(Dispatchers.Main) {
+                        clearIfOurs(context)
+                        alarms()?.cancel(clearIntent())
+                    }
                 }
         }
 
-        private fun clearIfOurs(clipboard: ClipboardManager) {
-            // In the background the description may be unreadable (Android 10+); clear anyway then,
-            // since a code must not outlive its delay.
-            val label = runCatching { clipboard.primaryClipDescription?.label }.getOrNull()
-            if (label != null && label != LABEL) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                clipboard.clearPrimaryClip()
-            } else {
-                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
-            }
-        }
+        private fun alarms(): AlarmManager? = context.getSystemService(AlarmManager::class.java)
 
-        private companion object {
-            const val LABEL = "UltimateOTP code"
-            const val MILLIS = 1000L
+        private fun clearIntent(): PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                Intent(context, ClipboardClearReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+        companion object {
+            fun clearIfOurs(context: Context) {
+                val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+                // In the background the description may be unreadable (Android 10+); clear anyway then,
+                // since a code must not outlive its delay.
+                val label = runCatching { clipboard.primaryClipDescription?.label }.getOrNull()
+                if (label != null && label != LABEL) return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    clipboard.clearPrimaryClip()
+                } else {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                }
+            }
+
+            private const val LABEL = "UltimateOTP code"
+            private const val MILLIS = 1000L
+            private const val ALARM_SLACK = 5_000L
 
             // ClipDescription.EXTRA_IS_SENSITIVE (API 33); the literal works on every version.
-            val EXTRA_IS_SENSITIVE: String =
+            private val EXTRA_IS_SENSITIVE: String =
                 if (Build.VERSION.SDK_INT >=
                     Build.VERSION_CODES.TIRAMISU
                 ) {

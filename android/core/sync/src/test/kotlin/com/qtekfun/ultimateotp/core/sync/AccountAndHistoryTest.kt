@@ -14,6 +14,7 @@ import com.qtekfun.ultimateotp.core.sync.api.ApiException
 import com.qtekfun.ultimateotp.core.sync.api.UotpApi
 import com.qtekfun.ultimateotp.core.sync.fake.FakeUotpServer
 import com.qtekfun.ultimateotp.core.sync.fake.InMemorySyncStore
+import com.qtekfun.ultimateotp.core.sync.fake.confirmDevice
 import com.qtekfun.ultimateotp.core.sync.history.HistoryRecovery
 import com.qtekfun.ultimateotp.core.sync.login.AccountProblem
 import kotlinx.coroutines.runBlocking
@@ -77,7 +78,7 @@ class AccountAndHistoryTest {
             val b = device()
             b.engine.enrollWithRecoveryKey(server.url, server.issueToken(), words, "Phone B")
             b.engine.sync()
-            a.engine.trustDevice(b.store.account()!!.deviceId)
+            a.engine.confirmDevice(b.store.account()!!.deviceId)
             a.engine.sync()
             a to b
         }
@@ -191,7 +192,7 @@ class AccountAndHistoryTest {
             assertEquals(AccountProblem.WrongPassword, (actions.state.value as AccountActionState.Confirming).problem)
             assertEquals(2, a.engine.devices().count { !it.revoked }) // nothing was revoked
 
-            actions.signOutOthers(words)
+            actions.signOutOthers(words, ReauthProof.Password(password))
             val done = assertInstanceOf(AccountActionState.Done::class.java, actions.state.value)
             assertEquals(AccountActionResult.SignedOutOthers(revoked = 1, rotated = true), done.result)
             assertEquals(1, a.engine.devices().count { !it.revoked })
@@ -323,7 +324,7 @@ class AccountAndHistoryTest {
             assertEquals(410, e.status)
             assertEquals("second", history.itemAt(2, item.id)!!.notes)
 
-            a.engine.rotate(words)
+            a.engine.rotate(words, ReauthProof.Password(password))
             assertEquals(listOf(3L), history.versions().map { it.version })
         }
 

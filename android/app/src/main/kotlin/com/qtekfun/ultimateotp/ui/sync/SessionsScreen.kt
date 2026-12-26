@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -76,12 +78,13 @@ fun SessionsContent(
     hasAccount: Boolean,
     devices: List<DeviceView>,
     sessions: Map<String, SessionInfo>,
-    onTrust: (String) -> Unit,
+    onTrust: (DeviceView) -> Unit,
     onRevoke: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirm by remember { mutableStateOf<DeviceView?>(null) }
+    var trust by remember { mutableStateOf<DeviceView?>(null) }
     FlowScaffold(title = stringResource(R.string.sessions_title), onBack = onBack, modifier = modifier) {
         Text(
             stringResource(R.string.sessions_intro),
@@ -142,12 +145,19 @@ fun SessionsContent(
                             color = MaterialTheme.status.warning,
                         )
                     }
+                    if (d.isThisDevice && d.words.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.device_words, d.words.joinToString(" ")),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     val canTrust = !d.trusted && !d.revoked
                     val canRevoke = !d.isThisDevice && !d.revoked
                     if (canTrust || canRevoke) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
                             if (!d.trusted && !d.revoked) {
-                                FilledTonalButton(onClick = { onTrust(d.deviceId) }) { Text(stringResource(R.string.trust)) }
+                                FilledTonalButton(onClick = { trust = d }) { Text(stringResource(R.string.trust)) }
                             }
                             if (!d.isThisDevice && !d.revoked) {
                                 OutlinedButton(onClick = { confirm = d }) {
@@ -159,6 +169,25 @@ fun SessionsContent(
                 }
             }
         }
+    }
+    trust?.let { d ->
+        AlertDialog(
+            onDismissRequest = { trust = null },
+            title = { Text(stringResource(R.string.trust_title, d.label)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.Md)) {
+                    Text(stringResource(R.string.trust_body))
+                    Text(d.words.joinToString(" "), style = MaterialTheme.typography.titleMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    trust = null
+                    onTrust(d)
+                }) { Text(stringResource(R.string.pair_match)) }
+            },
+            dismissButton = { TextButton(onClick = { trust = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     confirm?.let { d ->
         AlertDialog(

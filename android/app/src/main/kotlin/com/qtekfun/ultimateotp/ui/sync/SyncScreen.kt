@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -113,6 +114,8 @@ fun SyncScreen(
     onLogin: () -> Unit,
     onSignup: () -> Unit,
     onSessions: () -> Unit,
+    scannedLink: String = "",
+    onScanned: () -> Unit = {},
     openRecovery: Boolean = false,
     model: SyncViewModel = hiltViewModel(),
 ) {
@@ -126,9 +129,15 @@ fun SyncScreen(
     )
     var recovery by rememberSaveable { mutableStateOf(openRecovery) }
     var enrollLink by remember { mutableStateOf<EnrollLink?>(null) }
-    LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) model.handleLink(initialLink, label) { enrollLink = it } }
+    LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) model.handleLink(initialLink, scanned = false) { enrollLink = it } }
+    LaunchedEffect(scannedLink) {
+        if (scannedLink.isNotBlank()) {
+            onScanned()
+            model.handleLink(scannedLink, scanned = true) { enrollLink = it }
+        }
+    }
     FlowScaffold(title = stringResource(R.string.sync_title), onBack = onBack) {
-        StepView(step, model, words)
+        StepView(step, model, label, words)
         if (step is SyncStep.Idle || step is SyncStep.Done || step is SyncStep.Failed) {
             if (status.account == null) {
                 NoAccount(model, label, enrollLink, onLogin, onSignup) { enrollLink = it }
@@ -143,6 +152,7 @@ fun SyncScreen(
 private fun StepView(
     step: SyncStep,
     model: SyncViewModel,
+    label: String,
     onCopyWords: (String) -> Unit,
 ) {
     when (step) {
@@ -193,11 +203,30 @@ private fun StepView(
             }
         }
 
+        is SyncStep.ConfirmJoin -> {
+            JoinCard {
+                Text(stringResource(R.string.join_title), style = MaterialTheme.typography.titleMedium)
+                Text(step.link.server, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.join_body, step.entries))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                    Button(onClick = { model.join(step.link, label) }) { Text(stringResource(R.string.join_confirm)) }
+                    OutlinedButton(onClick = model::reset) { Text(stringResource(R.string.cancel)) }
+                }
+            }
+        }
+
         is SyncStep.JoinWaiting -> {
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.padding(Space.Lg), verticalArrangement = Arrangement.spacedBy(Space.Md)) {
-                    Text(stringResource(R.string.pair_waiting), style = MaterialTheme.typography.titleMedium)
-                    RecoveryWordsGrid(step.words)
+            JoinCard {
+                Text(
+                    stringResource(if (step.approved) R.string.join_compare else R.string.pair_waiting),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                RecoveryWordsGrid(step.words)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                    if (step.approved) Button(onClick = model::finishJoin) { Text(stringResource(R.string.pair_match)) }
+                    OutlinedButton(onClick = model::abandonJoin) {
+                        Text(stringResource(if (step.approved) R.string.pair_no_match else R.string.cancel))
+                    }
                 }
             }
         }
@@ -211,6 +240,13 @@ private fun StepView(
         is SyncStep.Done -> {
             Callout(stringResource(doneText(step.what)), kind = CalloutKind.SUCCESS)
         }
+    }
+}
+
+@Composable
+private fun JoinCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(Space.Lg), verticalArrangement = Arrangement.spacedBy(Space.Md), content = content)
     }
 }
 
@@ -240,6 +276,9 @@ private fun failureText(reason: SyncStep.Reason): Int =
         SyncStep.Reason.SERVER -> R.string.fail_server
         SyncStep.Reason.LOGIN_UNAVAILABLE -> R.string.login_unavailable
         SyncStep.Reason.UNEXPECTED -> R.string.problem_unexpected
+        SyncStep.Reason.PAIR_LINK_OUTSIDE -> R.string.fail_pair_link
+        SyncStep.Reason.HAS_ACCOUNT -> R.string.fail_has_account
+        SyncStep.Reason.CONFIRM_DEVICES -> R.string.fail_confirm_devices
     }
 
 private fun doneText(kind: SyncStep.DoneKind): Int =
@@ -293,7 +332,7 @@ private fun NoAccount(
         QrScanner(
             onResult = {
                 scanning = false
-                model.handleLink(it, label, onEnrollLink)
+                model.handleLink(it, scanned = true, onEnrollLink)
             },
             modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)),
         )
@@ -470,10 +509,23 @@ private fun WithAccount(
         )
     }
     if (rotate) {
-        WordsDialog(stringResource(R.string.rotate), onDismiss = { rotate = false }) {
-            rotate = false
-            model.rotate(it)
-        }
+        var recoveryWords by rememberRetainedText("rotate-words")
+        ProofDialog(
+            title = stringResource(R.string.rotate),
+            proof = rememberProof("rotate-proof"),
+            model = model,
+            ready = recoveryWords.isNotBlank(),
+            optional = true,
+            onDismiss = { rotate = false },
+            more = {
+                OutlinedTextField(
+                    recoveryWords,
+                    { recoveryWords = it },
+                    label = { Text(stringResource(R.string.recovery_words)) },
+                    minLines = 3,
+                )
+            },
+        ) { model.rotate(recoveryWords, it) }
     }
     if (upload) {
         AlertDialog(
@@ -552,6 +604,8 @@ private fun ProofDialog(
     model: SyncViewModel,
     onDismiss: () -> Unit,
     ready: Boolean = true,
+    /** The proof may be left empty (an account with neither a password nor an email). */
+    optional: Boolean = false,
     more: @Composable () -> Unit = {},
     onProof: (ReauthProof) -> Unit,
 ) {
@@ -581,7 +635,7 @@ private fun ProofDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = ready && secret.isNotEmpty(), onClick = {
+            TextButton(enabled = ready && (optional || secret.isNotEmpty()), onClick = {
                 onDismiss()
                 onProof(if (byCode) ReauthProof.EmailCode(secret) else ReauthProof.Password(secret))
             }) { Text(stringResource(R.string.ok)) }

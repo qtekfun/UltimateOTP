@@ -10,6 +10,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -26,8 +30,6 @@ import androidx.lifecycle.viewModelScope
 import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.auth.AuthGate
 import com.qtekfun.ultimateotp.auth.GateResult
-import com.qtekfun.ultimateotp.core.otp.Base32
-import com.qtekfun.ultimateotp.core.otp.OtpAlgorithm
 import com.qtekfun.ultimateotp.core.otp.OtpParams
 import com.qtekfun.ultimateotp.core.otp.PlainListImport
 import com.qtekfun.ultimateotp.core.vault.ImportOutcome
@@ -35,6 +37,7 @@ import com.qtekfun.ultimateotp.core.vault.VaultRepository
 import com.qtekfun.ultimateotp.core.vault.VaultTransfer
 import com.qtekfun.ultimateotp.ui.codes.AddMode
 import com.qtekfun.ultimateotp.ui.settings.TransferStatus
+import com.qtekfun.ultimateotp.util.readAtMost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +78,24 @@ class AddViewModel
         val fileStatus = MutableStateFlow<TransferStatus?>(null)
         private var pendingFile: Uri? = null
 
+        /** Entries of a link that another app opened, waiting for the user to accept them; null for none. */
+        val offered = MutableStateFlow<List<OtpParams>?>(null)
+        private var lastOffer: String? = null
+
+        /** A link from outside is only shown: any page can open one. */
+        fun offer(link: String) {
+            if (link == lastOffer) return
+            lastOffer = link
+            val accounts = PlainListImport.parse(link).accounts
+            if (accounts.isEmpty()) _result.value = AddResult.Invalid else offered.value = accounts
+        }
+
+        fun acceptOffer() {
+            val accounts = offered.value ?: return
+            offered.value = null
+            add(accounts)
+        }
+
         fun submitText(text: String) {
             if (text.trim().startsWith("uotp://", ignoreCase = true)) {
                 _result.value = AddResult.SyncLink(text.trim())
@@ -85,8 +106,12 @@ class AddViewModel
                 _result.value = AddResult.Invalid
                 return
             }
+            add(parsed.accounts)
+        }
+
+        private fun add(accounts: List<OtpParams>) {
             viewModelScope.launch {
-                val done = gate.attempt { vault.import(parsed.accounts) }
+                val done = gate.attempt { vault.import(accounts) }
                 if (done is GateResult.Done) _result.value = AddResult.Added(done.value.added, done.value.duplicates)
             }
         }
@@ -105,7 +130,7 @@ class AddViewModel
             fileStatus.value = TransferStatus.Working
             val outcome =
                 runCatching {
-                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(source)?.use { it.readBytes() } }
+                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(source)?.use { it.readAtMost() } }
                     bytes?.let { transfer.import(it, password) }
                 }.getOrNull()
             when (outcome) {
@@ -155,7 +180,9 @@ fun AddScreen(
     val result by model.result.collectAsState()
     val fileStatus by model.fileStatus.collectAsState()
     val context = LocalContext.current
-    LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) model.submitText(initialLink) }
+    LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) model.offer(initialLink) }
+    val offered by model.offered.collectAsState()
+    offered?.let { OfferDialog(it, onAdd = model::acceptOffer, onDismiss = onDone) }
     LaunchedEffect(result) {
         when (val r = result) {
             is AddResult.Added -> {
@@ -200,5 +227,29 @@ fun AddScreen(
         onBack = onDone,
         scanner = { QrScanner(onResult = model::submitText, modifier = it) },
         modifier = Modifier,
+    )
+}
+
+private const val MAX_SHOWN = 8
+
+/** What a link wants to add, before it is added. */
+@Composable
+private fun OfferDialog(
+    accounts: List<OtpParams>,
+    onAdd: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val names =
+        accounts
+            .take(
+                MAX_SHOWN,
+            ).joinToString("\n") { a -> listOf(a.issuer, a.label).filter { it.isNotBlank() }.joinToString(" · ") }
+    val more = if (accounts.size > MAX_SHOWN) "\n…" else ""
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.link_add_title)) },
+        text = { Text(stringResource(R.string.link_add_body, accounts.size) + "\n\n" + names + more) },
+        confirmButton = { TextButton(onClick = onAdd) { Text(stringResource(R.string.link_add_confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

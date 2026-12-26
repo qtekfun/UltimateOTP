@@ -87,6 +87,23 @@ def test_reauth_code_goes_to_the_account_address_only(
     assert "delete your account" in _text(mail.box.messages[0])
 
 
+def test_an_emailed_code_is_only_good_for_what_it_was_asked_for(
+    world: tuple[Mail, TestClient, Bootstrapped, NtfyInbox],
+) -> None:
+    mail, lan, boot, _ = world
+    assert lan.post("/otp/v1/login/email-code", json={"email": EMAIL}).status_code == 202
+    login_code = _code(mail)
+    wrong = boot.device.post("/otp/v1/account/delete", {"reauth": {"email_code": login_code}})
+    assert (wrong.status_code, wrong.json()["code"]) == (401, "invalid_email_code")
+    # And the login code is still there for the login it was asked for.
+    assert Device(lan).srp_login(EMAIL, PASSWORD, login_code).status_code == 201
+    mail.box.messages.clear()
+    boot.device.post("/otp/v1/account/reauth/email-code")
+    reauth_code = _code(mail)
+    refused = Device(lan).srp_login(EMAIL, PASSWORD, reauth_code)
+    assert (refused.status_code, refused.json()["code"]) == (401, "invalid_email_code")
+
+
 def test_reauth_routes_need_a_signature(
     world: tuple[Mail, TestClient, Bootstrapped, NtfyInbox],
 ) -> None:

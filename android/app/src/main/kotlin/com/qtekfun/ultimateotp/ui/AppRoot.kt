@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -118,6 +121,8 @@ private fun Unlocked(
 ) {
     val nav = rememberNavController()
     val link by pendingLink.collectAsState()
+    // A link scanned in the app. It stays out of the routes, which carry what other apps send.
+    var scanned by remember { mutableStateOf("") }
     val firstRun by model.firstRun.collectAsState()
     LaunchedEffect(firstRun) {
         val choice = firstRun ?: return@LaunchedEffect
@@ -181,7 +186,10 @@ private fun Unlocked(
                 initialLink = it.arguments?.getString("link").orEmpty(),
                 initialMode = AddMode.entries.firstOrNull { m -> m.name == it.arguments?.getString("mode") } ?: AddMode.SCAN,
                 onDone = { nav.popBackStack() },
-                onSyncLink = { l -> nav.navigate("sync?link=${android.net.Uri.encode(l)}") },
+                onSyncLink = { l ->
+                    scanned = l
+                    nav.navigate("sync?link=")
+                },
             )
         }
         composable("edit/{id}") { EditScreen(id = it.arguments?.getString("id").orEmpty(), onDone = { nav.popBackStack() }) }
@@ -220,6 +228,8 @@ private fun Unlocked(
                 onLogin = { nav.navigate("login") },
                 onSignup = { nav.navigate("signup") },
                 onSessions = { nav.navigate("sessions") },
+                scannedLink = scanned,
+                onScanned = { scanned = "" },
                 openRecovery = it.arguments?.getBoolean("recovery") == true,
             )
         }

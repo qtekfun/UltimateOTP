@@ -14,6 +14,30 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+Android `versionCode` 10. Tag `v0.7.0`. Server and API contract 2.1.0 (migration 0004). Changing the vault key needs this
+version on both sides. Security fixes from an internal review; **update every phone**, and the server first if you have one.
+
+### Security
+
+- **Pairing** starts only from a code scanned in the app: a link opened from a page or another app does nothing. The
+  phone shows the server and how many entries it will upload, asks for the six words on both screens, and changes
+  nothing before that. A phone with an account cannot be moved to another one.
+- **A new vault key goes only to devices confirmed on the phone that makes it**, under the key confirmed there and not the one
+  the server lists. Devices are confirmed by comparing six words. Changing the key also needs the password or an
+  emailed code, and carries a signed list of devices, so a revocation cannot be hidden from the others.
+- A phone takes a new vault key only after checking everything that comes with it, never an older one, and never two
+  different contents for the same version.
+- **Links that add entries** (`otpauth://`) opened from outside are shown before anything is added.
+- **Autofill** asks before it fills a guessed entry, and says where the code goes. It believes the address of a page
+  only from known browsers, by their signature.
+- A copied code is cleared from the clipboard even if Android ends the app in between.
+- Limits on the size and cost of imported files, and a stricter check of what is a local server address.
+- Server: the lockout also covers logins already under way; an emailed code only works for what it was asked for;
+  revoking a device cancels the invitations it made; the answer for an unknown address no longer stands out;
+  every answer carries `X-Content-Type-Options: nosniff`.
+
 ## [0.6.0] - 2026-12-26
 
 Android `versionCode` 9. Tag `v0.6.0`. The server and its API do not change.

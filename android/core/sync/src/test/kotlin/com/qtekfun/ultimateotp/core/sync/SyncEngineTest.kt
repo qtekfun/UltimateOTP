@@ -10,6 +10,7 @@ import com.qtekfun.ultimateotp.core.sync.api.ApiException
 import com.qtekfun.ultimateotp.core.sync.api.UotpApi
 import com.qtekfun.ultimateotp.core.sync.fake.FakeUotpServer
 import com.qtekfun.ultimateotp.core.sync.fake.InMemorySyncStore
+import com.qtekfun.ultimateotp.core.sync.fake.confirmDevice
 import com.qtekfun.ultimateotp.core.sync.login.SrpEmailLogin
 import com.qtekfun.ultimateotp.core.sync.model.ItemOrder
 import com.qtekfun.ultimateotp.core.sync.model.Merge
@@ -18,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -71,7 +73,7 @@ class SyncEngineTest {
             assertInstanceOf(SyncResult.Rejected::class.java, a.engine.sync())
             val viewB = a.engine.devices().single { it.deviceId == b.store.account()!!.deviceId }
             assertTrue(!viewB.trusted)
-            a.engine.trustDevice(viewB.deviceId)
+            a.engine.trustDevice(viewB)
             a.engine.sync()
             assertEquals(listOf("alice", "bob"), a.store.items().map { it.otp.label })
         }
@@ -173,9 +175,9 @@ class SyncEngineTest {
             val joined = b.engine.joinPairing(parsed, "Phone B")
             val (candidate, wordsOnA) = a.engine.pairingCandidate(link.pairingId)!!
             assertEquals(joined.sasWords, wordsOnA)
-            val waiting = async { b.engine.awaitPairing(joined, "Phone B", pollMillis = 10) }
+            val waiting = async { b.engine.awaitPairing(joined, pollMillis = 10) }
             a.engine.approvePairing(link.pairingId, candidate)
-            assertTrue(waiting.await())
+            b.engine.adoptPairing(joined, "Phone B", waiting.await()!!)
             b.engine.sync()
             assertEquals(listOf("alice"), b.store.items().map { it.otp.label })
 
@@ -205,7 +207,7 @@ class SyncEngineTest {
             b.engine.enrollWithRecoveryKey(server.url, server.issueToken(), words, "B")
             b.engine.sync()
             a.engine.devices()
-            a.engine.trustDevice(b.store.account()!!.deviceId)
+            a.engine.confirmDevice(b.store.account()!!.deviceId)
             val item = a.store.items().single()
             a.store.update(item.copy(otp = item.otp.copy(label = "edited on A")))
             t = 5_000L
@@ -279,7 +281,7 @@ class SyncEngineTest {
             val b = device()
             b.engine.enrollWithRecoveryKey(server.url, server.issueToken(), words, "B")
             b.engine.sync()
-            a.engine.trustDevice(b.store.account()!!.deviceId)
+            a.engine.confirmDevice(b.store.account()!!.deviceId)
             val c = device()
             c.engine.enrollWithRecoveryKey(server.url, server.issueToken(), words, "C")
             c.engine.sync()
@@ -288,10 +290,10 @@ class SyncEngineTest {
             assertEquals(SyncResult.Revoked, c.engine.sync())
             assertEquals(listOf("alice"), c.store.items().map { it.otp.label }) // kept locally
             assertThrows<com.qtekfun.ultimateotp.core.crypto.CryptoException.AuthenticationFailed> {
-                a.engine.rotate(RecoveryKey.toWords(RecoveryKey.generate()).joinToString(" "))
+                a.engine.rotate(RecoveryKey.toWords(RecoveryKey.generate()).joinToString(" "), ReauthProof.Password("correct horse"))
             }
             assertEquals(oldEpoch, a.store.account()!!.keyEpoch)
-            assertInstanceOf(SyncResult.Synced::class.java, a.engine.rotate(words))
+            assertInstanceOf(SyncResult.Synced::class.java, a.engine.rotate(words, ReauthProof.Password("correct horse")))
             assertNotEquals(oldEpoch, a.store.account()!!.keyEpoch)
             assertInstanceOf(SyncResult.Synced::class.java, b.engine.sync())
             assertEquals(a.store.account()!!.keyEpoch, b.store.account()!!.keyEpoch)
@@ -325,6 +327,18 @@ class SyncEngineTest {
             EnrollmentPolicy.choose("http://192.168.1.5:8080", "", false, allowCleartext = true),
         )
         assertTrue(EnrollmentPolicy.isLocal("http://100.101.1.1"))
+        for (local in listOf("https://otp.lan", "https://[fd12:3456::1]:8443", "https://[fe80::1]", "https://[::1]", "https://LOCALHOST")) {
+            assertTrue(EnrollmentPolicy.isLocal(local), local)
+        }
+        // A name that starts like a private address, and a user part that looks like one.
+        val foreign =
+            listOf(
+                "https://fdic.example.com",
+                "https://192.168.1.5@evil.example",
+                "https://10.0.0.1:x@evil.example",
+                "https://[2001:db8::1]",
+            )
+        for (url in foreign) assertFalse(EnrollmentPolicy.isLocal(url), url)
         assertEquals(null, PairLink.parse("uotp://pair?v=2&s=x&p=y&k=z&a=w"))
     }
 
@@ -343,12 +357,7 @@ class SyncEngineTest {
             val b = device()
             b.engine.enrollWithRecoveryKey(server.url, server.issueToken(), words, "Phone B")
             b.engine.sync()
-            a.engine.trustDevice(
-                a.engine
-                    .devices()
-                    .single { it.deviceId == b.store.account()!!.deviceId }
-                    .deviceId,
-            )
+            a.engine.confirmDevice(b.store.account()!!.deviceId)
             a.engine.sync()
             a to b
         }
