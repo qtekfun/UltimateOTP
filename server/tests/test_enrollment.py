@@ -4,11 +4,13 @@
 
 import secrets
 from collections.abc import Callable
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.client import Device, Vault, unwrap_with_password
+from tests.client import Device, Vault, unwrap_with_recovery_key
 from tests.conftest import LAN_CLIENT, PASSWORD, PUBLIC_CLIENT, Bootstrapped, FakeClock, Server
 from ultimateotp.settings import Settings
 
@@ -73,7 +75,7 @@ def test_bad_token_is_refused(lan: TestClient, server: Server, token: str | None
     dev = Device(lan)
     response = dev.post(
         "/otp/v1/enroll",
-        {"ed25519_public_key": dev.ed25519, "x25519_public_key": dev.x25519, "label": "x"},
+        {"ed25519_public_key": dev.ed25519, "kem_public_key": dev.kem, "label": "x"},
         bearer=token,
     )
     assert response.status_code == 401
@@ -86,7 +88,7 @@ def test_enroll_needs_proof_of_possession(server: Server, lan: TestClient) -> No
     signer, victim = Device(lan), Device(lan)
     payload = {
         "ed25519_public_key": victim.ed25519,
-        "x25519_public_key": victim.x25519,
+        "kem_public_key": victim.kem,
         "label": "x",
         "keys": _bundle(account_id),
     }
@@ -120,14 +122,16 @@ def test_device_can_mint_a_token(bootstrapped: Bootstrapped, lan: TestClient) ->
     assert new.get("/otp/v1/account/keys").status_code == 200
 
 
-def test_password_path_new_device(
+def test_recovery_key_path_new_device(
     server: Server, lan: TestClient, bootstrapped: Bootstrapped
 ) -> None:
-    """Design §3.4 step 4: token -> wraps -> unwrap with the password locally -> enroll."""
+    """Design §3.4 step 4: token -> wrap -> unwrap with the recovery key locally -> enroll."""
     token, _ = server.service.create_token(bootstrapped.account_id)
     wraps = lan.get("/otp/v1/recovery/keys", headers={"Authorization": f"Bearer {token}"})
     assert wraps.status_code == 200
-    assert unwrap_with_password(wraps.json(), PASSWORD) == bootstrapped.vault.vault_key
+    keys = wraps.json()
+    assert unwrap_with_recovery_key(keys, bootstrapped.recovery_key) == bootstrapped.vault.vault_key
+    assert "password_wrap" not in keys
     new = Device(lan, "Tablet")
     response = new.enroll(token)
     assert response.status_code == 201
@@ -138,7 +142,7 @@ def test_password_path_new_device(
     late = Device(lan)
     late_payload = {
         "ed25519_public_key": late.ed25519,
-        "x25519_public_key": late.x25519,
+        "kem_public_key": late.kem,
         "label": "x",
         **keys_payload,
     }
@@ -161,26 +165,58 @@ def test_recovery_keys_before_bootstrap_is_not_found(server: Server, lan: TestCl
     assert response.status_code == 404
 
 
+def _put_keys(boot: Bootstrapped, revision: int, **changes: Any) -> httpx.Response:
+    """`PUT /account/keys` with a fresh password proof."""
+    _, proof = boot.device.reauth_srp(PASSWORD)
+    payload = {"base_revision": revision, "key_epoch": 1, "reauth": {"srp": proof}, **changes}
+    return boot.device.put("/otp/v1/account/keys", payload)
+
+
 def test_put_keys_is_optimistic(bootstrapped: Bootstrapped) -> None:
-    dev = bootstrapped.device
-    current = dev.get("/otp/v1/account/keys").json()
-    new = _bundle(bootstrapped.account_id)
-    ok = dev.put("/otp/v1/account/keys", {"base_revision": 1, "key_epoch": 1, **new})
-    assert ok.status_code == 200
+    current = bootstrapped.device.get("/otp/v1/account/keys").json()
+    new = _bundle(bootstrapped.account_id)["recovery_wrap"]
+    ok = _put_keys(bootstrapped, 1, recovery_wrap=new)
+    assert ok.status_code == 200, ok.text
     assert ok.json()["keys_revision"] == 2
-    assert ok.json()["recovery_wrap"] != current["recovery_wrap"]
-    stale = dev.put("/otp/v1/account/keys", {"base_revision": 1, "key_epoch": 1, **new})
+    assert ok.json()["recovery_wrap"] == new != current["recovery_wrap"]
+    assert ok.json()["password_kdf"] == current["password_kdf"]  # what is left out stays
+    stale = _put_keys(bootstrapped, 1, recovery_wrap=new)
     assert stale.status_code == 409
     assert stale.json()["code"] == "keys_revision_conflict"
-    # Dropping the password path (paranoid setting, design §3.2).
-    only_recovery = {"recovery_wrap": new["recovery_wrap"]}
-    dropped = dev.put("/otp/v1/account/keys", {"base_revision": 2, "key_epoch": 1, **only_recovery})
-    assert dropped.json()["password_wrap"] is None
-    half = dev.put(
-        "/otp/v1/account/keys",
-        {"base_revision": 3, "key_epoch": 1, "password_wrap": "AAAA", **only_recovery},
-    )
+    assert _put_keys(bootstrapped, 2).status_code == 400  # nothing to change
+    half = _put_keys(bootstrapped, 2, password_kdf=current["password_kdf"])
     assert half.status_code == 400
+
+
+def test_put_keys_needs_a_fresh_proof(bootstrapped: Bootstrapped) -> None:
+    """A stolen unlocked phone alone cannot change the password or the recovery key."""
+    dev = bootstrapped.device
+    before = dev.get("/otp/v1/account/keys").json()
+    payload = {"base_revision": 1, "key_epoch": 1, **_bundle(bootstrapped.account_id)}
+    missing = dev.put("/otp/v1/account/keys", payload)
+    assert (missing.status_code, missing.json()["code"]) == (403, "reauth_required")
+    _, proof = dev.reauth_srp(PASSWORD, tamper=True)
+    wrong = dev.put("/otp/v1/account/keys", {**payload, "reauth": {"srp": proof}})
+    assert wrong.status_code == 401
+    assert dev.get("/otp/v1/account/keys").json() == before
+
+
+def test_a_wrap_under_the_password_is_refused(server: Server, lan: TestClient) -> None:
+    """Strict mode (decision 26): the server does not take a vault key under the password."""
+    account_id, token, _ = server.service.create_account()
+    bundle = _bundle(account_id)
+    response = Device(lan).enroll(token, {**bundle, "password_wrap": bundle["recovery_wrap"]})
+    assert response.status_code == 422 or response.json()["code"] == "invalid_request"
+    assert Device(lan).enroll(token, bundle).status_code == 201
+
+
+def test_a_device_key_that_is_not_xwing_is_refused(server: Server, lan: TestClient) -> None:
+    account_id, token, _ = server.service.create_account()
+    dev = Device(lan)
+    payload = {"ed25519_public_key": dev.ed25519, "label": "x", "keys": _bundle(account_id)}
+    for bad in (dev.ed25519, dev.kem[:-1], dev.kem + "A"):
+        response = dev.post("/otp/v1/enroll", {**payload, "kem_public_key": bad}, bearer=token)
+        assert response.status_code in {400, 422}, response.text
 
 
 # ---------------------------------------------------------------- LAN-only by default
@@ -192,7 +228,7 @@ def _enroll_from(server: Server, peer: tuple[str, int], headers: dict[str, str])
         dev = Device(client)
         payload = {
             "ed25519_public_key": dev.ed25519,
-            "x25519_public_key": dev.x25519,
+            "kem_public_key": dev.kem,
             "label": "x",
             "keys": _bundle(account_id),
         }

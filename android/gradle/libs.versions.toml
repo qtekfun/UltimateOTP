@@ -24,6 +24,8 @@ zxing = "3.5.4"
 libsodium = "0.9.5"
 # Compile-time only (PasswordKdf); the runtime JNA is the one the libsodium bindings bring.
 jna = "5.19.1"
+# X-Wing only (docs/crypto-format.md): the libsodium of the bindings has no post-quantum KEM.
+bouncycastle = "1.87"
 okhttp = "5.5.1"
 kotlinxSerialization = "1.13.0"
 coroutines = "1.11.0"
@@ -77,6 +79,7 @@ libsodium-bindings = { group = "com.ionspin.kotlin", name = "multiplatform-crypt
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
+bouncycastle-provider = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

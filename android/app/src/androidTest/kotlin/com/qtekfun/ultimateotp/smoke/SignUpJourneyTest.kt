@@ -5,6 +5,7 @@ package com.qtekfun.ultimateotp.smoke
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,34 +37,42 @@ class SignUpJourneyTest {
 
         // Tap 1 (the first crash on the phone): creating the local vault and opening the form.
         app.tap("Create account")
-        app.waitFor("I already have an account: log in")
+        app.waitFor("Your email and server")
         app.assertAlive("after tapping Create account")
 
         // Server and email, then the code. Verification is off on this server: the code is carried, not checked.
         app.fill(0, app.serverUrl)
         app.fill(1, app.email)
-        app.tap("Send code")
+        app.tapAfterScrolling("Send code")
         app.waitFor("Next")
         app.assertAlive("after Send code")
         app.fill(0, "123456")
-        app.tap("Next")
+        app.tapAfterScrolling("Next")
 
         // Password: derived on the device (Argon2id, the rung chosen from free memory), then the 24 words.
-        app.waitFor("Deriving the key from your password takes a few seconds on purpose.")
+        app.waitFor("Choose a password")
         app.fill(0, app.password)
         app.fill(1, app.password)
-        app.tap("Next")
-        app.waitFor("Your recovery key", AppDriver.DERIVE_MS)
+        app.tapAfterScrolling("Next")
+        app.waitFor("Save your recovery key", AppDriver.DERIVE_MS)
         app.assertAlive("after deriving the key (the second crash on the phone)")
-        val words = app.visibleText()
-        assertTrue("24 numbered words on screen: $words", Regex("""\b24\. \w+""").containsMatchIn(words))
+        val shown = app.visibleText()
+        val words =
+            // The grid describes itself as "1, word, 2, word, …".
+            Regex("""\b(\d{1,2}), ([a-z]+)""")
+                .findAll(shown)
+                .associate { it.groupValues[1].toInt() to it.groupValues[2] }
+                .toSortedMap()
+        assertEquals("24 numbered words on screen: $shown", (1..AppDriver.WORDS).toList(), words.keys.toList())
+        app.recoveryWords = words.values.toList()
 
         // Confirm and create: sign-up request, device keys, first sync.
         app.scrollTo("Create my account")
         app.device.findObject(By.clazz("android.widget.CheckBox")).click()
         app.tapAfterScrolling("Create my account")
         app.waitFor(
-            "Account created. This phone now syncs with it; log in on other devices with your email and password.",
+            "Account created. This phone now syncs with it. To add another device, show it the QR code from here, " +
+                "or log in there with your password and the 24 words.",
             AppDriver.DERIVE_MS,
         )
         app.assertAlive("after Create my account")

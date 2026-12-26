@@ -12,6 +12,9 @@ project: it can be removed this week (§6a). Recommended path in §7.
 
 ---
 
+> **Changed since** (2026-12-26, decisions 25 to 27): the vault key is never wrapped under the password, and it goes to
+> devices with X-Wing, not X25519. Where this document says otherwise, `crypto-format.md` v2 wins.
+
 ## 1. Goals, non-goals, requirements
 
 ### Goals
@@ -45,7 +48,7 @@ password, recovery key, device keys, auth tokens.
 
 | Adversary / event | Protected? | How / residual risk |
 |---|---|---|
-| **Server compromise** (container RCE, DB dump, NAS backup read) | Yes for confidentiality | Server holds only XChaCha20-Poly1305 ciphertext + wrapped keys. Offline brute-force of the master password is possible from the stored KEK params: mitigated by Argon2id (high cost) and by **not storing anything password-derived that a recovery key alone does not also protect**; recommend a long passphrase. Residual: attacker can delete data or serve **rollback/old blobs** (mitigated: signed monotonic vault version kept on each device, §4.4) and can see metadata (number of items if per-item blobs, timing, IPs). |
+| **Server compromise** (container RCE, DB dump, NAS backup read) | Yes for confidentiality | Server holds only XChaCha20-Poly1305 ciphertext + wrapped keys. Nothing it holds opens with the master password (strict mode, decision 26). Guessing the password offline from the SRP verifier is possible, slowed by Argon2id, and gives only a login. Residual: attacker can delete data or serve **rollback/old blobs** (mitigated: signed monotonic vault version kept on each device, §4.4) and can see metadata (number of items if per-item blobs, timing, IPs). |
 | **Malicious server serving a different key/device list** | Partly | Device list is signed by an existing device key; clients pin the set of device public keys they have seen and warn on unexpected additions. |
 | **Cloudflare / tunnel compromise** (TLS terminated at Cloudflare) | Yes for secrets | Same as server compromise: CF sees ciphertext and bearer tokens. Tokens are device-bound (request signing with the device Ed25519 key, §4.3) so a stolen token alone cannot write. Residual: CF can block/replay reads; can see traffic patterns. Option: pair new devices on LAN only, bypassing CF. |
 | **Lost/stolen phone, locked** | Yes | Vault key wrapped by an Android Keystore key (StrongBox when available) that requires user auth (biometric/PIN) per session; app lock; device revoked from another device, which **rotates the vault key** (§3.6). |

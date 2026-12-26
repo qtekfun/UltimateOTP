@@ -13,7 +13,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from nacl.public import PrivateKey
 from nacl.signing import SigningKey
 
 from tests.client import Device, Vault, new_item_id
@@ -73,7 +72,7 @@ def test_upgrade_keeps_every_row_and_scrubs_addresses(settings: Settings, legacy
     assert before["accounts"], "the fixture has an account"
     assert {d["last_ip"] for d in before["devices"]} == {"192.168.1.10", "203.0.113.7"}
     applied = db.migrate(legacy_db, settings.migrations_dir)
-    assert [m.name for m in applied] == ["0002_hardening.sql"]
+    assert [m.name for m in applied] == ["0002_hardening.sql", "0003_post_quantum.sql"]
     assert db.migrate(legacy_db, settings.migrations_dir) == []  # idempotent
     after = _snapshot(legacy_db, ORIGINAL_TABLES)
     for table in ORIGINAL_TABLES:
@@ -81,6 +80,12 @@ def test_upgrade_keeps_every_row_and_scrubs_addresses(settings: Settings, legacy
         for old, new in zip(before[table], after[table], strict=True):
             kept = {k: v for k, v in new.items() if k in old}
             expected = dict(old)
+            if table in {"devices", "pairings"}:  # renamed by 0003
+                expected["kem_public_key"] = expected.pop("x25519_public_key")
+                kept["kem_public_key"] = new["kem_public_key"]
+            if table == "accounts":  # 0003 drops the vault key under the password
+                assert expected.pop("password_wrap")
+                assert "password_wrap" not in new
             if table == "devices":
                 expected["last_ip"] = None  # the server no longer keeps client addresses
             if table == "srp_sessions":
@@ -99,7 +104,6 @@ def test_upgrade_keeps_every_row_and_scrubs_addresses(settings: Settings, legacy
 def _legacy_device(client: TestClient) -> tuple[Device, Vault]:
     device = Device(client, "Legacy phone")
     device.signing_key = SigningKey(bytes.fromhex(LEGACY["ed25519_seed"]))
-    device.box_key = PrivateKey(bytes.fromhex(LEGACY["x25519_seed"]))
     device.device_id = LEGACY["device_id"]
     device.account_id = LEGACY["account_id"]
     vault = Vault(
@@ -118,7 +122,7 @@ def test_upgraded_server_serves_the_old_data_and_starts_the_history(
     with server.client(LAN_CLIENT) as client:
         assert client.get("/readyz").status_code == 200
         device, vault = _legacy_device(client)
-        # The old device keeps working with its old key, no re-enrollment.
+        # The old device can still read and write its data (it signs with the same key).
         pulled = device.get("/otp/v1/vault?since=0")
         assert pulled.status_code == 200, pulled.text
         body = pulled.json()

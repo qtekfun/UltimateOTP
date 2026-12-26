@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.qtekfun.ultimateotp.core.sync.SyncEngine
 import com.qtekfun.ultimateotp.core.sync.api.UotpApi
@@ -107,6 +108,14 @@ class Ui(
         value: String,
     ) {
         rule.onAllNodes(hasSetTextAction())[index].performTextInput(value)
+    }
+
+    /** Replaces what the field holds. */
+    fun retype(
+        index: Int,
+        value: String,
+    ) {
+        rule.onAllNodes(hasSetTextAction())[index].performTextReplacement(value)
     }
 
     fun fieldCount(): Int = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size

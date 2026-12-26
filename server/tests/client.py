@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A reference client for the tests: device keys, request signing, signed heads, and the
-client-side crypto of docs/crypto-format.md v1 (branch feat/android, v1.1 at commit 6f05a51): wraps
+client-side crypto of docs/crypto-format.md v2: wraps
 (§4), item blobs (§6), sealed vault keys (§5.3). `tests/test_crypto_vectors.py` checks this code
-against that document's vectors, so the server tests run on real v1 ciphertext.
+against that document's vectors, so the server tests run on real ciphertext.
 """
 
 import hashlib
@@ -17,14 +17,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
+from kyber_py.ml_kem import ML_KEM_768
 from nacl import pwhash
 from nacl.bindings import (
     crypto_aead_xchacha20poly1305_ietf_decrypt,
     crypto_aead_xchacha20poly1305_ietf_encrypt,
+    crypto_scalarmult,
+    crypto_scalarmult_base,
     sodium_pad,
     sodium_unpad,
 )
-from nacl.public import PrivateKey, PublicKey, SealedBox
 from nacl.signing import SigningKey, VerifyKey
 
 from ultimateotp import b64, signing, srp
@@ -34,7 +36,6 @@ ALG_ARGON2ID13 = 2
 # Cheap Argon2id for tests, inside the reader limits of §4.1 (real clients use 4 / 1 GiB).
 TEST_OPSLIMIT = 1
 TEST_MEMLIMIT = 8192
-WRAP_BYTES = 73
 
 
 # ---------------------------------------------------------------- client-side crypto (§2-§6)
@@ -61,14 +62,14 @@ def derive_kek(password: str, block: bytes) -> bytes:
     return pwhash.argon2id.kdf(32, data, block[13:29], opslimit=opslimit, memlimit=memlimit)
 
 
-def wrap(kind: int, key: bytes, payload: bytes, key_epoch: int, params: bytes) -> bytes:
+def wrap(kind: int, key: bytes, payload: bytes, key_epoch: int) -> bytes:
     nonce = secrets.token_bytes(24)
-    ad = b"UOTP-WRAP-v1" + bytes([kind]) + struct.pack(">I", key_epoch) + params
+    ad = b"UOTP-WRAP-v1" + bytes([kind]) + struct.pack(">I", key_epoch)
     return b"\x01" + nonce + aead(key, nonce, payload, ad)
 
 
-def unwrap(kind: int, key: bytes, blob: bytes, key_epoch: int, params: bytes) -> bytes:
-    ad = b"UOTP-WRAP-v1" + bytes([kind]) + struct.pack(">I", key_epoch) + params
+def unwrap(kind: int, key: bytes, blob: bytes, key_epoch: int) -> bytes:
+    ad = b"UOTP-WRAP-v1" + bytes([kind]) + struct.pack(">I", key_epoch)
     return crypto_aead_xchacha20poly1305_ietf_decrypt(blob[25:], ad, blob[1:25], key)
 
 
@@ -117,15 +118,12 @@ class Vault:
         params = params_block(TEST_OPSLIMIT, TEST_MEMLIMIT, secrets.token_bytes(16))
         kek_pw = derive_kek(password, params)
         kek_rk = kdf(recovery_key, 1, "uotprcvy")
-        extra: dict[str, Any] = {"srp": srp_setup(kek_pw)} if with_srp else {}
+        extra: dict[str, Any] = (
+            {"srp": srp_setup(kek_pw), "password_kdf": b64.encode(params)} if with_srp else {}
+        )
         return {
             **extra,
-            "password_kdf": b64.encode(params),
-            "password_wrap": b64.encode(
-                wrap(1, kek_pw, self.vault_key, self.key_epoch, params)
-                + wrap(3, kek_pw, kek_rk, 0, params)
-            ),
-            "recovery_wrap": b64.encode(wrap(2, kek_rk, self.vault_key, self.key_epoch, b"")),
+            "recovery_wrap": b64.encode(wrap(2, kek_rk, self.vault_key, self.key_epoch)),
         }
 
 
@@ -146,30 +144,64 @@ def srp_setup(kek_pw: bytes) -> dict[str, str]:
     }
 
 
-def unwrap_with_password(bundle: dict[str, Any], password: str) -> bytes:
-    params = b64.decode(bundle["password_kdf"])
-    kind1 = b64.decode(bundle["password_wrap"])[:WRAP_BYTES]
-    return unwrap(1, derive_kek(password, params), kind1, bundle["key_epoch"], params)
+def unwrap_with_recovery_key(bundle: dict[str, Any], recovery_key: bytes) -> bytes:
+    kek_rk = kdf(recovery_key, 1, "uotprcvy")
+    return unwrap(2, kek_rk, b64.decode(bundle["recovery_wrap"]), bundle["key_epoch"])
 
 
-def grant_plaintext(account_id: str, key_epoch: int, vault_key: bytes) -> bytes:
-    return b"UOTP-GRANT-v1" + struct.pack(">I", key_epoch) + vault_key + account_id.encode()
+class KemKey:
+    """An X-Wing key pair (§5.1) from a 32-byte seed; ML-KEM-768 comes from kyber-py."""
+
+    LABEL = b"\\.//^\\"
+
+    def __init__(self, seed: bytes | None = None) -> None:
+        self.seed = seed or secrets.token_bytes(32)
+        expanded = hashlib.shake_256(self.seed).digest(96)
+        self._pq_public, self._pq_secret = ML_KEM_768.key_derive(expanded[:64])
+        self._x_secret = expanded[64:]
+        self._x_public = crypto_scalarmult_base(self._x_secret)
+        self.public = self._pq_public + self._x_public
+
+    @classmethod
+    def _combine(cls, ss_m: bytes, ss_x: bytes, ct_x: bytes, pk_x: bytes) -> bytes:
+        return hashlib.sha3_256(ss_m + ss_x + ct_x + pk_x + cls.LABEL).digest()
+
+    @classmethod
+    def encapsulate(cls, public: bytes) -> tuple[bytes, bytes]:
+        """(shared secret, ciphertext)."""
+        ss_m, ct_m = ML_KEM_768.encaps(public[:1184])
+        ephemeral = secrets.token_bytes(32)
+        ct_x = crypto_scalarmult_base(ephemeral)
+        ss_x = crypto_scalarmult(ephemeral, public[1184:])
+        return cls._combine(ss_m, ss_x, ct_x, public[1184:]), ct_m + ct_x
+
+    def decapsulate(self, ciphertext: bytes) -> bytes:
+        ct_m, ct_x = ciphertext[:1088], ciphertext[1088:]
+        ss_m = ML_KEM_768.decaps(self._pq_secret, ct_m)
+        return self._combine(ss_m, crypto_scalarmult(self._x_secret, ct_x), ct_x, self._x_public)
+
+
+def _grant_ad(public: bytes, account_id: str, key_epoch: int) -> bytes:
+    recipient = hashlib.sha256(public).digest()
+    return b"UOTP-GRANT-v2" + struct.pack(">I", key_epoch) + recipient + account_id.encode()
 
 
 def seal_for(
-    recipient_x25519_b64: str, vault_key: bytes, account_id: str = "", key_epoch: int = 1
+    recipient_kem_b64: str, vault_key: bytes, account_id: str = "", key_epoch: int = 1
 ) -> bytes:
-    """§5.3 sealed vault key (123 bytes)."""
-    plaintext = grant_plaintext(account_id, key_epoch, vault_key)
-    return SealedBox(PublicKey(b64.decode(recipient_x25519_b64))).encrypt(plaintext)
+    """§5.3 sealed vault key (1193 bytes)."""
+    public = b64.decode(recipient_kem_b64)
+    shared, ciphertext = KemKey.encapsulate(public)
+    nonce = secrets.token_bytes(24)
+    ad = _grant_ad(public, account_id, key_epoch)
+    return b"\x02" + ciphertext + nonce + aead(kdf(shared, 1, "uotpseal"), nonce, vault_key, ad)
 
 
-def open_grant(box_key: PrivateKey, sealed: bytes, account_id: str, key_epoch: int) -> bytes:
-    plaintext = SealedBox(box_key).decrypt(sealed)
-    prefix = b"UOTP-GRANT-v1" + struct.pack(">I", key_epoch)
-    assert plaintext.startswith(prefix)
-    assert plaintext[len(prefix) + 32 :] == account_id.encode()
-    return plaintext[len(prefix) : len(prefix) + 32]
+def open_grant(kem_key: KemKey, sealed: bytes, account_id: str, key_epoch: int) -> bytes:
+    assert sealed[0] == 2
+    key = kdf(kem_key.decapsulate(sealed[1:1121]), 1, "uotpseal")
+    ad = _grant_ad(kem_key.public, account_id, key_epoch)
+    return crypto_aead_xchacha20poly1305_ietf_decrypt(sealed[1145:], ad, sealed[1121:1145], key)
 
 
 # ---------------------------------------------------------------- device and signing
@@ -182,7 +214,7 @@ class Device:
         self.http = http
         self.label = label
         self.signing_key = SigningKey.generate()
-        self.box_key = PrivateKey.generate()
+        self.kem_key = KemKey()
         self.device_id: str | None = None
         self.account_id: str | None = None
         self.clock_offset = 0
@@ -192,8 +224,8 @@ class Device:
         return b64.encode(bytes(self.signing_key.verify_key))
 
     @property
-    def x25519(self) -> str:
-        return b64.encode(bytes(self.box_key.public_key))
+    def kem(self) -> str:
+        return b64.encode(self.kem_key.public)
 
     def sign(self, message: bytes) -> str:
         return b64.encode(self.signing_key.sign(message).signature)
@@ -253,7 +285,7 @@ class Device:
     def enroll(self, token: str, keys: dict[str, str] | None = None) -> httpx.Response:
         payload: dict[str, Any] = {
             "ed25519_public_key": self.ed25519,
-            "x25519_public_key": self.x25519,
+            "kem_public_key": self.kem,
             "label": self.label,
         }
         if keys is not None:
@@ -306,7 +338,7 @@ class Device:
             "srp_m1": b64.encode(m1),
             "device": {
                 "ed25519_public_key": self.ed25519,
-                "x25519_public_key": self.x25519,
+                "kem_public_key": self.kem,
                 "label": self.label,
                 "app_version": "1.0.0-test",
             },

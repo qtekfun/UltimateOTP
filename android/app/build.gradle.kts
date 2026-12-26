@@ -15,8 +15,8 @@ android {
 
     defaultConfig {
         applicationId = "com.qtekfun.ultimateotp"
-        versionCode = 6
-        versionName = "0.3.0"
+        versionCode = 7
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -52,6 +52,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".smoke"
             isDebuggable = false
+            // What the test APK borrows from the app: see the file.
+            proguardFile("proguard-smoke.pro")
         }
     }
 
@@ -135,6 +137,39 @@ dependencies {
 // build/screenshots, for review; they are not compared against goldens (fonts differ per host).
 tasks.withType<Test>().configureEach {
     systemProperty("roborazzi.test.record", "true")
+}
+
+// An instrumentation that dies before its first test is reported as a run of zero tests, and as a success:
+// the journeys were green in CI for months without running. No test run, no green.
+listOf("debug", "smoke").forEach { buildType ->
+    val taskName = "connected${buildType.replaceFirstChar(Char::uppercase)}AndroidTest"
+    val results = layout.buildDirectory.dir("outputs/androidTest-results/connected/$buildType")
+    // Each run overwrites the reports of the one before: the log is where a failure stays readable.
+    val printFailures =
+        tasks.register("print${taskName.replaceFirstChar(Char::uppercase)}Failures") {
+            doLast {
+                results
+                    .get()
+                    .asFile
+                    .walk()
+                    .filter { it.name.startsWith("TEST-") && it.extension == "xml" }
+                    .flatMap { Regex("(?s)<failure>(.*?)</failure>").findAll(it.readText()) }
+                    .forEach { println("Failed on the device: ${it.groupValues[1]}") }
+            }
+        }
+    tasks.matching { it.name == taskName }.configureEach {
+        finalizedBy(printFailures)
+        doLast {
+            val ran =
+                results
+                    .get()
+                    .asFile
+                    .walk()
+                    .filter { it.name.startsWith("TEST-") && it.extension == "xml" }
+                    .sumOf { Regex("<testcase ").findAll(it.readText()).count() }
+            if (ran == 0) throw GradleException("$name ran no test: the instrumentation did not start (see logcat)")
+        }
+    }
 }
 
 // What R8 did to the classes that are reached by name at run time (JNA binds libsodium by

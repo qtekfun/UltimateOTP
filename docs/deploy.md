@@ -3,7 +3,7 @@
 The server is one small container (`api`) plus a one-shot `migrate`, built from
 `server/Dockerfile` and run with `server/compose.yaml`. It stores only ciphertext, wrapped keys
 and public keys (design §4.2): losing it never loses a secret, and a dump of it reveals none
-without the master password or the recovery key. The homelab layout below mirrors UltimateTunes
+without the 24-word recovery key or one of your devices. The homelab layout below mirrors UltimateTunes
 (`stacks/media/ultimatetunes/` in the homelab repository): Cloudflare Tunnel -> Traefik v3 -> a
 dedicated proxy network -> the api.
 
@@ -100,16 +100,16 @@ it or spoof that address. It joins a small bridge shared only with Traefik.
    takes, then close it again:
    1. set `UOTP_SIGNUP=enabled` in `.env` and `docker compose up -d` (recreates the api);
    2. in the app, choose **Create account** on the first screen (or Settings → Sync → Create
-      account): server URL, email, the 6-digit code from the email, a password (it encrypts
-      everything and cannot be reset; the app shows a strength hint), then write down the 24-word
-      recovery key and confirm it. Since 1.3.0 the first step stops at once (`409 email_taken`, or
+      account): server URL, email, the 6-digit code from the email, a password (it signs you in
+      on other devices; the app shows a strength hint), then write down the 24-word recovery key and
+      confirm it: without it and without any device, the codes cannot be recovered. Since 1.3.0 the first step stops at once (`409 email_taken`, or
       `403 signup_disabled`, before any email) when the address already has an account or sign-up is
       closed; this is the only place where an address's existence is told, and only while sign-up is open.
       The app creates the account with `POST /otp/v1/signup`, and the
       codes already on the phone become the account's first entries;
    3. set `UOTP_SIGNUP=disabled` again and `docker compose up -d`.
 
-   Every later device chooses **Log in** (email code + password, SRP) from anywhere, or pairs by
+   Every later device chooses **Log in** (email code + password, SRP, then the 24 words) from anywhere, or pairs by
    QR on the LAN. While sign-up is open, anyone who can reach the server and receive email can
    create an account on it, which is why it stays closed by default (decision 8).
 
@@ -145,7 +145,7 @@ the api (per resolved client on enrollment and on authentication failures, per d
 
 Password login is public, like Ente's: emailed 6-digit code (10 min, single use, 5 tries), then an
 SRP-6a proof (RFC 5054 4096-bit group, SHA-256). The server stores only the SRP verifier and salt,
-releases the password-wrapped vault key only after a valid proof, and registers the device's key in
+releases the recovery wrap (closed without the 24 words) only after a valid proof, and registers the device's key in
 the same request. Defences, outermost first: Cloudflare/CrowdSec, the `otp-login` Traefik limit,
 the api's per-client limits (`srp`, `email_ip`) and per-destination email limit
 (`email_address`), the per-code attempt limit, and the per-account exponential lockout. Unknown
@@ -154,12 +154,13 @@ addresses get decoy answers and no email, so the routes do not reveal who has an
 Still LAN-only by default: the bootstrap enrollment token, CLI- or device-minted tokens, the
 token-based wrap fetch (recovery-key path) and pairing. To open them while travelling, remove
 `local-ip-whitelist@file` from `otp-enroll` and set `UOTP_PAIRING_SCOPE=anywhere`; then a leaked
-token alone would let someone fetch the wraps and guess passwords offline, so flip it back.
+token alone would let someone enroll a device and fetch the recovery wrap (useless without the 24
+words), so flip it back.
 
 Recovery with the 24-word key (decision 10) is a client feature on top of that path: a CLI token
 (LAN), `GET /otp/v1/recovery/keys`, unwrap locally with the recovery key, enroll, then set a new
-password (`PUT /otp/v1/account/keys` with new wraps and a new `srp` record). The server sees only
-opaque wraps.
+password (`PUT /otp/v1/account/keys` with a new `password_kdf` and `srp` record, proved with the emailed code).
+The server sees only an opaque wrap.
 
 ### A server on the home network, and Android 17
 

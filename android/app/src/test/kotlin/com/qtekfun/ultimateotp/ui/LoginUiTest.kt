@@ -58,6 +58,7 @@ class LoginUiTest(
     private val password = "correct horse"
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var done = false
+    private lateinit var words: String
     private lateinit var vault: VaultRepository
     private lateinit var controller: SyncController
     private lateinit var model: LoginViewModel
@@ -95,7 +96,7 @@ class LoginUiTest(
             val first = InMemorySyncStore()
             first.add(OtpAuthUri.parse("otpauth://totp/Ex:alice?secret=JBSWY3DPEHPK3PXP"))
             val engine = SyncEngine(first, backend.apiFor, kdfLadder = { listOf(2L to (16L shl 20)) })
-            engine.bootstrap(backend.server.url, backend.server.issueToken(), password, "First phone")
+            words = engine.bootstrap(backend.server.url, backend.server.issueToken(), password, "First phone").joinToString(" ")
             engine.sync()
         }
     }
@@ -115,13 +116,21 @@ class LoginUiTest(
     }
 
     @Test
-    fun `email, code, password, then this phone has the first phone's entries`() {
+    fun `email, code, password, words, then this phone has the first phone's entries`() {
         emailStep()
         ui.type(0, requireNotNull(backend.server.codeFor(backend.server.email)))
         ui.tap(string(R.string.verify))
         ui.waitFor(string(R.string.sign_in))
         ui.type(0, password)
         ui.tap(string(R.string.sign_in))
+        // The password alone opens nothing.
+        ui.waitFor(string(R.string.open_my_codes), 60_000)
+        assertNull(runBlocking { vault.account() })
+        ui.type(0, "these are not the words")
+        ui.tap(string(R.string.open_my_codes))
+        ui.waitFor(string(R.string.wrong_words))
+        ui.retype(0, words) // the typo is still there to correct
+        ui.tap(string(R.string.open_my_codes))
         ui.waitFor(string(R.string.login_done), 60_000)
         assertTrue(model.step.value is LoginStep.Done)
         assertNotNull(runBlocking { vault.account() })

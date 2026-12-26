@@ -48,33 +48,19 @@ class CryptoVectorsTest {
     }
 
     @Test
-    fun `key wraps and their API encoding`() {
+    fun `recovery wrap and its API encoding`() {
         val w = v.obj("wraps")
         val vk = w.hex("vk_hex")
-        val kekPw = w.hex("kek_pw_hex")
-        val params = KdfParams.decode(B64u.decode(w.str("password_kdf_b64u")))
         val kekRk = VaultKeyWraps.recoveryKek(w.hex("recovery_key_hex"))
         assertArrayEquals(w.hex("kek_rk_hex"), kekRk)
-        val pw = KeyWrap.wrap(WrapKind.PASSWORD, kekPw, vk, 1, params, w.obj("password_wrap").hex("nonce_hex"))
-        assertArrayEquals(w.obj("password_wrap").hex("wrap_hex"), pw)
-        val rk = KeyWrap.wrap(WrapKind.RECOVERY, kekRk, vk, 1, null, w.obj("recovery_wrap").hex("nonce_hex"))
-        assertArrayEquals(w.obj("recovery_wrap").hex("wrap_hex"), rk)
-        val rkek = KeyWrap.wrap(WrapKind.RECOVERY_KEK, kekPw, kekRk, 0, params, w.obj("recovery_kek_wrap").hex("nonce_hex"))
-        assertArrayEquals(w.obj("recovery_kek_wrap").hex("wrap_hex"), rkek)
-
-        val opened = VaultKeyWraps.openWithKek(kekPw, w.str("api_password_wrap_b64u"), params, 1)
-        assertArrayEquals(vk, opened.vaultKey)
-        assertArrayEquals(kekRk, opened.recoveryKek)
-        val recovered =
-            VaultKeyWraps.openWithRecoveryKey(
-                RecoveryKey.fromWords(w.getValue("recovery_words").jsonArray.joinToString(" ") { it.jsonPrimitive.content }),
-                w.obj("recovery_wrap").str("api_b64u"),
-                1,
-            )
-        assertArrayEquals(vk, recovered)
-        assertThrows<CryptoException.AuthenticationFailed> {
-            VaultKeyWraps.openWithKek(kekPw, w.str("api_password_wrap_b64u"), params, 2)
-        }
+        val wrap = w.obj("recovery_wrap")
+        val rk = KeyWrap.wrap(WrapKind.RECOVERY, kekRk, vk, 1, wrap.hex("nonce_hex"))
+        assertArrayEquals(wrap.hex("wrap_hex"), rk)
+        val words = RecoveryKey.fromWords(w.getValue("recovery_words").jsonArray.joinToString(" ") { it.jsonPrimitive.content })
+        assertArrayEquals(vk, VaultKeyWraps.openWithRecoveryKey(words, wrap.str("api_b64u"), 1))
+        assertThrows<CryptoException.AuthenticationFailed> { VaultKeyWraps.openWithRecoveryKey(words, wrap.str("api_b64u"), 2) }
+        // The password's key, which the server could guess at, opens nothing.
+        assertThrows<CryptoException.AuthenticationFailed> { KeyWrap.unwrap(WrapKind.RECOVERY, w.hex("kek_pw_hex"), rk, 1) }
     }
 
     @Test
@@ -104,7 +90,7 @@ class CryptoVectorsTest {
         }
     }
 
-    private fun device(o: JsonObject): DeviceKeys = DeviceKeys.fromSeed(o.hex("sign_seed_hex"), o.hex("x25519_sk_hex"))
+    private fun device(o: JsonObject): DeviceKeys = DeviceKeys.fromSeed(o.hex("sign_seed_hex"), o.hex("kem_seed_hex"))
 
     @Test
     fun `devices, certificate and SAS`() {
@@ -112,15 +98,15 @@ class CryptoVectorsTest {
         val a = device(d.obj("a"))
         val b = device(d.obj("b"))
         assertEquals(d.obj("a").str("ed25519_b64u"), a.ed25519PublicB64u)
-        assertEquals(d.obj("b").str("x25519_b64u"), b.x25519PublicB64u)
-        val cert = Statements.device(d.str("account_id"), d.obj("b").str("device_id"), b.ed25519PublicB64u, b.x25519PublicB64u)
+        assertEquals(d.obj("b").str("kem_b64u"), b.kemPublicB64u)
+        val cert = Statements.device(d.str("account_id"), d.obj("b").str("device_id"), b.ed25519PublicB64u, b.kemPublicB64u)
         assertEquals(d.obj("device_certificate_b").str("message"), String(cert))
         assertEquals(d.obj("device_certificate_b").str("signature_by_a_b64u"), a.signB64u(cert))
         assertTrue(Ed25519.verifyB64u(a.ed25519PublicB64u, cert, a.signB64u(cert)))
         assertFalse(Ed25519.verifyB64u(b.ed25519PublicB64u, cert, a.signB64u(cert)))
         assertEquals(
             d.getValue("sas_words").jsonArray.map { it.jsonPrimitive.content },
-            Sas.words(a.ed25519Public, b.ed25519Public, b.x25519Public),
+            Sas.words(a.ed25519Public, b.ed25519Public, b.kemPublic),
         )
     }
 
@@ -172,8 +158,8 @@ class CryptoVectorsTest {
         assertArrayEquals(vk, SealedVaultKey.open(b, sealed, 1, accountId))
         assertThrows<CryptoException.AuthenticationFailed> { SealedVaultKey.open(b, sealed, 2, accountId) }
         assertThrows<CryptoException.AuthenticationFailed> { SealedVaultKey.open(a, sealed, 1, accountId) }
-        val mine = SealedVaultKey.seal(vk, 7, accountId, b.x25519Public)
-        assertEquals(123, mine.size)
+        val mine = SealedVaultKey.seal(vk, 7, accountId, b.kemPublic)
+        assertEquals(SealedVaultKey.BYTES, mine.size)
         assertArrayEquals(vk, SealedVaultKey.open(b, mine, 7, accountId))
     }
 

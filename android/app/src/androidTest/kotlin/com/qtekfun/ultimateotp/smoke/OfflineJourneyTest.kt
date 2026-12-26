@@ -4,7 +4,6 @@
 package com.qtekfun.ultimateotp.smoke
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.By
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,30 +26,18 @@ class OfflineJourneyTest {
 
         app.waitFor("UltimateOTP")
         app.assertAlive("empty codes screen")
-        assertTrue(app.has("No accounts yet. Tap + to scan a QR code or enter a key."))
+        assertTrue(app.has("No accounts yet"))
 
-        // Add > Paste. The floating button's description is "Add account".
-        app.waitFor(By.desc("Add account")).click()
-        app.waitFor("Paste").click()
-        app.fill(0, "otpauth://totp/Smoke:alice@example.org?secret=JBSWY3DPEHPK3PXP&issuer=Smoke&period=30&digits=6")
-        app.tap("Add")
+        app.addFirstEntry("otpauth://totp/Smoke:alice@example.org?secret=JBSWY3DPEHPK3PXP&issuer=Smoke&period=30&digits=6")
 
-        // Back on the list: issuer, account and a grouped code (`123 456`).
-        app.waitFor("Smoke")
-        app.waitFor("alice@example.org")
-        val codes =
-            app.device.findObjects(
-                By.text(
-                    java.util.regex.Pattern
-                        .compile("\\d{3} \\d{3}"),
-                ),
-            )
-        assertTrue("a six digit code is shown: ${app.visibleText()}", codes.isNotEmpty())
+        // Back on the list: issuer, account and a six digit code, read out digit by digit.
+        val card = app.waitForCard("alice@example.org")
+        assertTrue("issuer and a six digit code: $card", "Smoke" in card && Regex("""\d( \d){5}""").containsMatchIn(card))
         app.assertAlive("codes screen with an entry")
 
         // The settings screen draws; export and import are in ExportImportJourneyTest.
-        app.waitFor(By.desc("Settings")).click()
-        app.waitFor("Encrypted export (.uotp)")
+        app.openSettings()
+        app.scrollTo("Encrypted export")
         app.assertAlive("settings")
     }
 }

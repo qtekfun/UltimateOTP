@@ -14,6 +14,23 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+Android `versionCode` 7. Tag `v0.4.0`. Server API contract **2.0.0**, crypto format **2**. An account made with 0.3.0 or earlier does not work with this
+version: create it again from a phone that has the entries (they stay on the phone). The server upgrade
+runs migration `0003`.
+
+### Security
+
+- **Post-quantum**: the vault key reaches each device with X-Wing (ML-KEM-768 and X25519 together), so a
+  copy of the server's data stays closed even to a future quantum computer.
+- **The password no longer opens anything on the server.** It only logs in. A new device gets the codes from
+  another device (QR code) or with the 24 recovery words. If you lose every device and the words, nobody can
+  recover the codes; the app says so when it shows them.
+- Changing the password or the recovery words needs a fresh proof checked by the server: the current password or a
+  code sent by email.
+- Changing the vault key checks the 24 words first; before, mistyped words were accepted.
+
 ## [0.3.0] - 2026-10-15
 
 Android `versionCode` 6. Tag `v0.3.0`. Server API contract **1.3.0** (server image `0.3.0`; the upgrade
@@ -160,7 +177,8 @@ Android `versionCode` 1. Tag `v0.1.0`. First tagged version; API contract 1.1.0,
   `docs/crypto-vectors/`), checked by both the Android and the server tests.
 - GPL-3.0-or-later license; release workflow that builds and signs the APK from a `v*` tag.
 
-[Unreleased]: https://github.com/qtekfun/UltimateOTP/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/qtekfun/UltimateOTP/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.1.2...v0.2.0

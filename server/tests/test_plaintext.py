@@ -115,14 +115,14 @@ def test_server_never_sees_plaintext(server: Server, log_output: io.StringIO) ->
         c = Device(http, "Tablet C")
         joined = c.post(
             f"/otp/v1/pairings/{pairing['pairing_id']}/join",
-            {"ed25519_public_key": c.ed25519, "x25519_public_key": c.x25519, "label": c.label},
+            {"ed25519_public_key": c.ed25519, "kem_public_key": c.kem, "label": c.label},
             bearer=pairing["secret"],
         ).json()
-        sealed = seal_for(c.x25519, vault.vault_key, account_id, 1)
+        sealed = seal_for(c.kem, vault.vault_key, account_id, 1)
         approve = {
             "device_id": joined["device_id"],
             "device_signature": a.sign(
-                signing.device_message(account_id, joined["device_id"], c.ed25519, c.x25519)
+                signing.device_message(account_id, joined["device_id"], c.ed25519, c.kem)
             ),
             "sealed_vault_key": b64.encode(sealed),
             "seal_signature": a.sign(
@@ -172,6 +172,13 @@ def test_server_never_sees_plaintext(server: Server, log_output: io.StringIO) ->
     kek_pw = derive_kek(PASSWORD, params)
     needles["password KEK"] = _forms(kek_pw)
     needles["SRP login subkey"] = _forms(login_key(kek_pw))
+
+    # Strict mode (decision 26): the password, or its key, opens nothing the server ever saw.
+    assert b"password_wrap" not in bytes(recorder.received)
+    with closing(db.connect(server.settings.database_file)) as conn:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(accounts)")}
+    assert "password_kdf" in columns
+    assert "password_wrap" not in columns
 
     for where, haystack in (
         ("received by the server", bytes(recorder.received)),

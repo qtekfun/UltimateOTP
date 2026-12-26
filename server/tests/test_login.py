@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from tests.client import Device, Vault, unwrap_with_password
+from tests.client import Device, Vault, unwrap_with_recovery_key
 from tests.conftest import LAN_CLIENT, PASSWORD, PUBLIC_CLIENT, Bootstrapped, FakeClock, Server
 from tests.fakes import NtfyInbox, ntfy_server
 from ultimateotp import b64, cli
@@ -73,9 +73,10 @@ def test_password_login_registers_the_device(
         assert data["account_id"] == owner.account_id
         assert data["device"]["enrolled_via"] == "password"
         assert data["device"]["app_version"] == "1.0.0-test"
-        # The released wrap opens with the password, on the client only.
+        # The password only logs in: what comes back opens with the recovery key, nothing else.
+        assert "password_wrap" not in data["keys"]
         bundle = {**data["keys"]}
-        assert unwrap_with_password(bundle, PASSWORD) == owner.vault.vault_key
+        assert unwrap_with_recovery_key(bundle, owner.recovery_key) == owner.vault.vault_key
         # The device signs from now on.
         assert new.get("/otp/v1/vault").status_code == 200
     assert server.service.metrics.value("uotp_events_total", "srp.success") == 1
@@ -148,7 +149,7 @@ def test_bad_srp_values_are_refused(server: Server, owner: Bootstrapped, lan: Te
         {
             "session_id": "srp_" + "A" * 22,
             "srp_m1": "A" * 43,
-            "device": {"ed25519_public_key": "A" * 43, "x25519_public_key": "A" * 43, "label": "x"},
+            "device": {"ed25519_public_key": "A" * 43, "kem_public_key": "A" * 1622, "label": "x"},
         },
     )
     assert bad_session.json()["code"] == "srp_failed"
@@ -214,16 +215,18 @@ def test_srp_routes_are_rate_limited_per_client(
 def test_password_change_replaces_the_srp_record(server: Server, owner: Bootstrapped) -> None:
     dev = owner.device
     new_bundle = owner.vault.key_bundle("new password", owner.recovery_key)
-    response = dev.put("/otp/v1/account/keys", {"base_revision": 1, "key_epoch": 1, **new_bundle})
-    assert response.status_code == 200
+    new_bundle.pop("recovery_wrap")
+    before = dev.get("/otp/v1/account/keys").json()["recovery_wrap"]
+    _, proof = dev.reauth_srp(PASSWORD)
+    response = dev.put(
+        "/otp/v1/account/keys",
+        {"base_revision": 1, "key_epoch": 1, "reauth": {"srp": proof}, **new_bundle},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["recovery_wrap"] == before
     with server.client() as lan:
         assert Device(lan).srp_login(EMAIL, PASSWORD).status_code == 401
         assert Device(lan).srp_login(EMAIL, "new password").status_code == 201
-    # Paranoid mode: no password wrap, no password login (decoy attributes).
-    only_recovery = {"recovery_wrap": new_bundle["recovery_wrap"]}
-    dev.put("/otp/v1/account/keys", {"base_revision": 2, "key_epoch": 1, **only_recovery})
-    with server.client() as lan:
-        assert Device(lan).srp_login(EMAIL, "new password").status_code == 401
 
 
 def test_bad_srp_records_are_refused(owner: Bootstrapped) -> None:
@@ -233,6 +236,7 @@ def test_bad_srp_records_are_refused(owner: Bootstrapped) -> None:
         "/otp/v1/account/keys", {"base_revision": 1, "key_epoch": 1, **bundle}
     )
     assert response.status_code == 400
+    assert "verifier" in response.text
 
 
 # ---------------------------------------------------------------- sessions (decision 9)
@@ -283,7 +287,7 @@ def test_signup_is_disabled_by_default(server: Server, lan: TestClient) -> None:
         "email": "new@example.org",
         "device": {
             "ed25519_public_key": dev.ed25519,
-            "x25519_public_key": dev.x25519,
+            "kem_public_key": dev.kem,
             "label": "x",
         },
         "keys": vault.key_bundle(PASSWORD, secrets.token_bytes(32)),
@@ -304,7 +308,7 @@ def test_signup_when_enabled(
             "email": "New@Example.org",
             "device": {
                 "ed25519_public_key": dev.ed25519,
-                "x25519_public_key": dev.x25519,
+                "kem_public_key": dev.kem,
                 "label": "First phone",
             },
             "keys": vault.key_bundle(PASSWORD, secrets.token_bytes(32)),
@@ -314,7 +318,7 @@ def test_signup_when_enabled(
         assert response.json()["device"]["enrolled_via"] == "signup"
         dup = Device(internet)
         payload["device"]["ed25519_public_key"] = dup.ed25519
-        payload["device"]["x25519_public_key"] = dup.x25519
+        payload["device"]["kem_public_key"] = dup.kem
         assert dup.post("/otp/v1/signup", payload).json()["code"] == "email_taken"
         assert Device(internet).srp_login("new@example.org", PASSWORD).status_code == 201
 
@@ -379,7 +383,7 @@ def test_signup_precheck_refuses_an_existing_address_before_any_email(
             "email": "taken@example.org",
             "device": {
                 "ed25519_public_key": dev.ed25519,
-                "x25519_public_key": dev.x25519,
+                "kem_public_key": dev.kem,
                 "label": "x",
             },
             "keys": Vault().key_bundle(PASSWORD, secrets.token_bytes(32)),

@@ -52,6 +52,6 @@ object Statements {
         accountId: String,
         deviceId: String,
         ed25519B64u: String,
-        x25519B64u: String,
-    ): ByteArray = lines("UOTP-DEVICE-v1", accountId, deviceId, ed25519B64u, x25519B64u)
+        kemB64u: String,
+    ): ByteArray = lines("UOTP-DEVICE-v2", accountId, deviceId, ed25519B64u, kemB64u)
 }

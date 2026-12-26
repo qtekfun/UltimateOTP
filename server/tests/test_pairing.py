@@ -21,16 +21,16 @@ def _open(a: Device) -> dict[str, Any]:
 def _join(b: Device, pairing: dict[str, Any]) -> Any:
     return b.post(
         f"/otp/v1/pairings/{pairing['pairing_id']}/join",
-        {"ed25519_public_key": b.ed25519, "x25519_public_key": b.x25519, "label": b.label},
+        {"ed25519_public_key": b.ed25519, "kem_public_key": b.kem, "label": b.label},
         bearer=pairing["secret"],
     )
 
 
 def _approval(boot: Bootstrapped, device_id: str, pending: dict[str, Any]) -> dict[str, str]:
     a = boot.device
-    sealed = seal_for(pending["x25519_public_key"], boot.vault.vault_key, boot.account_id, 1)
+    sealed = seal_for(pending["kem_public_key"], boot.vault.vault_key, boot.account_id, 1)
     cert = signing.device_message(
-        boot.account_id, device_id, pending["ed25519_public_key"], pending["x25519_public_key"]
+        boot.account_id, device_id, pending["ed25519_public_key"], pending["kem_public_key"]
     )
     seal = signing.seal_message(boot.account_id, 1, device_id, sealed)
     return {
@@ -80,7 +80,7 @@ def test_full_pairing_flow(lan: TestClient, bootstrapped: Bootstrapped) -> None:
         signing.seal_message(data["account_id"], 1, device_id, sealed),
         data["device_key"]["seal_signature"],
     )
-    assert open_grant(b.box_key, sealed, bootstrapped.account_id, 1) == bootstrapped.vault.vault_key
+    assert open_grant(b.kem_key, sealed, bootstrapped.account_id, 1) == bootstrapped.vault.vault_key
 
     b.device_id = device_id
     assert b.get("/otp/v1/vault").status_code == 200
@@ -94,7 +94,7 @@ def test_join_needs_the_secret_and_proof(lan: TestClient, bootstrapped: Bootstra
     wrong = {**pairing, "secret": "uop_" + "A" * 43}
     assert _join(b, wrong).json()["code"] == "invalid_token"
     impostor = Device(lan)
-    payload = {"ed25519_public_key": b.ed25519, "x25519_public_key": b.x25519, "label": "x"}
+    payload = {"ed25519_public_key": b.ed25519, "kem_public_key": b.kem, "label": "x"}
     response = impostor.post(
         f"/otp/v1/pairings/{pairing['pairing_id']}/join", payload, bearer=pairing["secret"]
     )

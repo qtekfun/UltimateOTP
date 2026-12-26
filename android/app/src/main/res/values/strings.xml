@@ -83,12 +83,11 @@
     <string name="token_section">Enrollment token</string>
     <string name="enrollment_token">Token (uoe_…)</string>
     <string name="create_account">Create the account with this vault</string>
-    <string name="enroll_password">Enroll with the master password</string>
     <string name="enroll_recovery">Enroll with the recovery key</string>
     <string name="new_password_title">Master password (at least 8 characters)</string>
     <string name="recovery_words">24 recovery words</string>
     <string name="recovery_title">Save your recovery key</string>
-    <string name="recovery_body">Write these 24 words down and keep them offline. With them you can recover your codes if you forget the password and lose every device. They are shown only once.</string>
+    <string name="recovery_body">Write these 24 words down and keep them offline. You need them to open your codes on a new phone when you have no other device at hand. If you lose every device and these words, your codes are lost for good: nobody can recover them, not even the server\'s owner. They are shown only once.</string>
     <string name="recovery_saved">I saved them</string>
     <string name="pair_scan_this">Scan this code with the new device.</string>
     <string name="pair_compare">Does %1$s show exactly these words?</string>
@@ -97,7 +96,7 @@
     <string name="pair_waiting">Check that the other device shows exactly these words, then approve it there.</string>
     <string name="pair_add">Add a device</string>
     <string name="fail_network">The server could not be reached.</string>
-    <string name="fail_secret">Wrong password or recovery key.</string>
+    <string name="fail_secret">Wrong password, code or recovery words.</string>
     <string name="fail_insecure_url">The server address must start with https://. Plain http:// is not accepted.</string>
     <string name="fail_lan">Enrollment only works from your home network. Set the LAN address, or allow remote enrollment.</string>
     <string name="fail_rejected">The server\'s data failed verification and was not used. Your local codes are untouched.</string>
@@ -113,7 +112,7 @@
     <string name="status_rejected">The server sent an older or unverifiable state. If you restored a server backup, upload your local copy.</string>
     <string name="status_revoked">This device was revoked. Codes stay on this phone.</string>
     <string name="sync_now">Sync now</string>
-    <string name="rotation_required">A device was revoked: rotate the vault key so it cannot read future changes.</string>
+    <string name="rotation_required">A device was revoked: rotate the vault key so it cannot read future changes. You will need your 24 recovery words.</string>
     <string name="rotate">Rotate vault key</string>
     <string name="sessions_title">Active sessions</string>
     <string name="device_revoked">Revoked</string>
@@ -128,22 +127,21 @@
     <string name="session_meta">App %1$s · last seen %2$s · %3$s</string>
     <string name="change_password">Change master password</string>
     <string name="current_password">Current password</string>
-    <string name="or_recovery_words">…or the 24 recovery words</string>
     <string name="new_password">New password (at least 8 characters)</string>
     <string name="advanced_token">Advanced: enrollment token from the server\'s CLI</string>
     <string name="next">Next</string>
     <string name="signup_title">Create account</string>
     <string name="signup_intro">Your account lives on your own UltimateOTP server, which must have sign-up enabled. The codes already on this phone become the account\'s first entries.</string>
     <string name="signup_have_account">I already have an account: log in</string>
-    <string name="signup_password_warning">This password encrypts everything. The server never sees it and cannot reset it: if you forget it, only the recovery key gets your codes back.</string>
+    <string name="signup_password_warning">This password signs you in on other devices. It does not open your codes: the 24 words you will see next do. If you forget it, an emailed code lets you set a new one.</string>
     <string name="password_mismatch">The passwords do not match.</string>
     <string name="strength_too_short">Too short: at least 8 characters.</string>
     <string name="strength_weak">Weak: easy to guess. Make it longer, or use a few unrelated words.</string>
     <string name="strength_fair">Fair. Longer is better.</string>
     <string name="strength_strong">Strong.</string>
-    <string name="signup_recovery_confirm">I saved these 24 words somewhere safe. Without them, a forgotten password means losing the synced codes.</string>
+    <string name="signup_recovery_confirm">I saved these 24 words somewhere safe. I understand that without them, losing all my devices means losing my codes for good.</string>
     <string name="signup_create">Create my account</string>
-    <string name="signup_done">Account created. This phone now syncs with it; log in on other devices with your email and password.</string>
+    <string name="signup_done">Account created. This phone now syncs with it. To add another device, show it the QR code from here, or log in there with your password and the 24 words.</string>
     <string name="signup_other_server">Use another server or email</string>
     <string name="signup_start_over">Start over</string>
     <string name="problem_signup_disabled">Sign-up is closed on this server. Log in with an existing account, or ask the owner to open sign-up.</string>
@@ -242,7 +240,7 @@
     <string name="password_step_title">Choose a password</string>
     <string name="signup_done_title">Account created</string>
     <string name="login_email_title">Welcome back</string>
-    <string name="login_intro">Enter your server and your email. We will email you a one-time code.</string>
+    <string name="login_intro">You will need your password and your 24 recovery words. If you have another device with the account, going back and joining with its QR code is easier.</string>
     <string name="login_password_title">Your password</string>
     <string name="login_done_title">You are signed in</string>
     <plurals name="resend_in_seconds">
@@ -320,4 +318,8 @@
     <string name="local_network_body">Your server seems to be on your home network. Since Android 17, UltimateOTP needs your permission to connect to it; without it the connection times out. It is only used to reach your own server.</string>
     <string name="local_network_allow">Allow</string>
     <string name="not_now">Not now</string>
+    <string name="login_words_title">Your 24 recovery words</string>
+    <string name="login_words_body">The password signed you in. The words open your codes on this device; they are never sent to the server.</string>
+    <string name="wrong_words">These are not the words of this account, or one is mistyped.</string>
+    <string name="open_my_codes">Open my codes</string>
 </resources>

@@ -1,14 +1,15 @@
 <!-- SPDX-FileCopyrightText: 2026 UltimateOTP contributors -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
-# UltimateOTP crypto format, version 1.1
+# UltimateOTP crypto format, version 2
 
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-10-13 | First version (commit c90fd7b, used by the server's interop tests) |
 | 1.1 | 2026-10-13 | Additive, no v1 byte changes: SRP-6a login subkey and the contract 1.1.0 SRP protocol (§4.4) for decisions 6 and 13; recovery key wording per decision 10; offline/pending items use `item_version = 0` (vector `item.local_ad_hex`) |
+| 2 | 2026-12-26 | **Breaking** (decisions 25 and 26): the vault key goes to devices with X-Wing, a post-quantum hybrid (§5.1, §5.3); the wraps under the password (kinds 1 and 3) are gone, so the password only logs in (§4); device certificate, seal and SAS labels are `-v2`. Item blobs, exports and the recovery wrap keep their v1 bytes, except that the recovery wrap is now the only one |
 
-Status: **normative for v1** (2026-10-13). Owner: the Android client (`feat/android`). The backend
+Status: **normative for v2** (2026-12-26). Owner: the Android client (`feat/android`). The backend
 never decrypts anything. The **signed statements** (request, head, seal and device signatures)
 are defined by the API contract `contracts/openapi.yaml` (owned by `feat/server`), which the
 server verifies; this document repeats them in §7 and §12 so that one place lists every byte a
@@ -16,21 +17,23 @@ client produces, and the vectors cover them. If the two ever differ, the contrac
 four statements and this document wins for everything encrypted.
 
 This document refines `design.md` §3 with the owner's decisions (`decisions.md`): live sync,
-password-wrapped vault key on the server (decrypted only on clients), Argon2id + XChaCha20-Poly1305
+no password-wrapped vault key on the server, Argon2id + XChaCha20-Poly1305
 secretstream exports (no age). Where this document and `design.md` differ, this document wins;
 the differences are listed in §14.
 
 Reference implementation and test vectors: [`crypto-vectors/generate_vectors.py`](crypto-vectors/generate_vectors.py)
 produces [`crypto-vectors/vectors.json`](crypto-vectors/vectors.json) with **PyNaCl 1.6.2 (reference
-libsodium)**. Every client must reproduce the deterministic vectors byte for byte and open the
+libsodium)** and **kyber-py 1.2.0** (ML-KEM in plain Python). Every client must reproduce the deterministic vectors byte for byte and open the
 randomized ones (§13).
 
 ---
 
 ## 1. Library choice
 
-All primitives are **libsodium** functions (the names below are libsodium's). No primitive or
-mode is implemented by hand in any client.
+All primitives are **libsodium** functions (the names below are libsodium's), except **X-Wing**
+(ML-KEM-768 with X25519), which libsodium 1.0.20 does not have: Android takes it from Bouncy Castle
+1.87 (`org.bouncycastle.pqc.crypto.xwing`, MIT licence). No primitive or mode is implemented by hand in
+any client.
 
 | Client | Binding | Notes |
 |---|---|---|
@@ -123,31 +126,32 @@ Caveats, handled in code:
 ## 3. Key hierarchy
 
 ```
-master password ──Argon2id(salt)──▶ KEK_pw ──AEAD wraps──▶ VK_e          (kind 1)
-                                      └──────AEAD wraps──▶ KEK_rk        (kind 3)
 recovery key RK (256 bit, 24 words) ──KDF──▶ KEK_rk ──AEAD wraps──▶ VK_e  (kind 2)
+master password ──Argon2id(salt)──▶ KEK_pw ──KDF──▶ login subkey          (SRP login only, §4.4)
 
 VK_e (vault key of key epoch e, 256-bit random)
  └─ KDF(VK_e, 1, "uotpitem") = K_item   encrypts every item blob (§6)
 
-device d: Ed25519 sign keypair + X25519 box keypair, generated on the device
+device d: Ed25519 sign keypair + X-Wing keypair, generated on the device
           (private parts wrapped by the Android Keystore, never leave the device)
-          VK_e sealed to the X25519 key by another device, signed by it (§5.3)
+          VK_e sealed to the X-Wing key by another device, signed by it (§5.3)
 exports:  own password, Argon2id + secretstream, independent of VK (§10)
 ```
 
-- `VK` never leaves a client in clear. The server stores only wraps and sealed keys.
+- `VK` never leaves a client in clear. The server stores only the recovery wrap and sealed keys.
 - `key_epoch` (u32, starts at 1) increases by one at every rotation (§8).
-- Why the extra *kind 3* wrap: rotation (after revoking a device) must re-wrap the new `VK` for
-  the recovery key, but devices never store `RK`. With `KEK_rk` wrapped under the password, a
-  device that knows the password can re-create the recovery wrap. This exposes nothing new: the
-  password alone already unwraps `VK`. All three wraps are symmetric AEADs, so the server cannot
-  forge any of them (a sealed box to a "recovery public key" could be forged by the server).
+- **Strict mode, always** (decision 26). Nothing on the server opens with the password: guessing it from
+  a copy of the database gives a login, and what a login returns still needs the 24 words or another device.
+  The price: whoever loses every device **and** the words loses the vault. The apps say so when they show them.
+- **Against a future quantum computer** (decision 25): items and the recovery wrap use 256-bit symmetric keys,
+  which Grover's algorithm does not bring within reach. The only public-key step that protects a secret is
+  the sealed key, and X-Wing holds as long as either ML-KEM-768 or X25519 does. Ed25519 and SRP are not
+  post-quantum: breaking them later does not open what was stored before (decision 27).
 - A device that works **offline only** (milestone M1) has a `VK` too, kept in the Keystore, and no
   account: its items use the empty account id in their associated data (§6.2). When it creates or
   joins an account its items are re-encrypted for the account.
 
-## 4. Password key derivation and wraps
+## 4. Password key derivation and the recovery wrap
 
 ### 4.1 Argon2id parameters
 
@@ -164,8 +168,8 @@ exports:  own password, Argon2id + secretstream, independent of VK (§10)
   at the first rung whose memory × 1.5 fits in `ActivityManager.MemoryInfo.availMem`.
 - **Reader limits**: `1 <= opslimit <= 4096`, `8192 <= memlimit <= 1073741824`. Anything else is
   rejected before deriving (protects against a server that sends absurd parameters).
-- The KDF only runs when a device enrolls with the password, the password changes, or the vault
-  key rotates: day-to-day unlock uses the Android Keystore (§9), so the cost does not hit every
+- The KDF only runs when a device logs in with the password, the password changes, or the app asks for it
+  as a fresh proof: day-to-day unlock uses the Android Keystore (§9), so the cost does not hit every
   app start.
 
 KDF parameters as JSON (`kdf` object in the API):
@@ -174,37 +178,35 @@ KDF parameters as JSON (`kdf` object in the API):
 {"alg": "argon2id13", "opslimit": 4, "memlimit": 1073741824, "salt": "<b64u 16 bytes>"}
 ```
 
-and as bytes, the `params_block` bound into wraps:
+and as bytes, the `params_block` of `password_kdf`:
 `params_block = u8 2 (ALG_ARGON2ID13) || u32be opslimit || u64be memlimit || salt[16]` (29 bytes).
 
 ### 4.2 Wrap record
 
 ```
 wrap  = u8 0x01 || nonce[24] || AEAD(K, nonce, payload, AD)          (73 bytes)
-AD    = "UOTP-WRAP-v1" || u8 kind || u32be key_epoch || params
+AD    = "UOTP-WRAP-v1" || u8 kind || u32be key_epoch
 ```
 
-| kind | name | K | payload | key_epoch | params |
-|---|---|---|---|---|---|
-| 1 | password | `KEK_pw` | `VK_e` (32) | `e` | `params_block` |
-| 2 | recovery | `KEK_rk` | `VK_e` (32) | `e` | empty |
-| 3 | recovery-kek | `KEK_pw` | `KEK_rk` (32) | `0` | `params_block` |
+| kind | name | K | payload | key_epoch |
+|---|---|---|---|---|
+| 2 | recovery | `KEK_rk` | `VK_e` (32) | `e` |
+
+Kinds 1 (`VK_e` under `KEK_pw`) and 3 (`KEK_rk` under `KEK_pw`) existed in format 1. They are retired and
+their codes must not be used again.
 
 Mapping onto the contract's `KeyBundle` (all base64url, opaque to the server):
 
 | API field | content | bytes |
 |---|---|---|
-| `password_kdf` | `params_block` | 29 |
-| `password_wrap` | kind 1 wrap `||` kind 3 wrap | 146 |
+| `password_kdf` | `params_block`, with `srp` (§4.4); both or none | 29 |
 | `recovery_wrap` | kind 2 wrap | 73 |
 
 The account id is **not** in the wrap AD: the bootstrap device builds the wraps before the server
 assigns the account id (`POST /otp/v1/enroll`), and moving a wrap to another account gains
-nothing (it still needs that account's password or recovery key).
+nothing (it still needs that account's recovery key).
 
-A wrap whose AEAD fails is reported as "wrong password / wrong recovery key"; nothing else is
-said. The paranoid option of `design.md` §3.2 (no password path on the server) omits
-`password_wrap` and `password_kdf`; rotation then asks for the recovery key to re-create kind 2.
+A wrap whose AEAD fails is reported as "wrong recovery key"; nothing else is said.
 
 ### 4.3 Recovery key
 
@@ -221,7 +223,7 @@ said. The paranoid option of `design.md` §3.2 (no password path on the server) 
 ### 4.4 Password login from anywhere: SRP-6a (decisions 6 and 13)
 
 Like Ente Auth, a new or reinstalled device signs in with **email → emailed 6-digit code → SRP proof
-of the password**, then unwraps the vault key and registers its device keys (contract 1.1.0,
+of the password**, which registers its device keys, and then opens the recovery wrap with the 24 words (contract 1.1.0,
 "Password login from anywhere": `/srp/attributes`, `/login/email-code`, `/srp/session`, `/srp/verify`).
 The protocol bytes below are the contract's; this document owns the **login subkey**, which only
 clients compute.
@@ -248,8 +250,8 @@ M2 = H(PAD(A) || M1 || K)                                                  (serv
   clients (the server stores `v` and never sees `P`); this document fixes it to Ente's
   `"loginctx"`, 16 bytes, and the vector `srp` pins it.
 - The client creates `srp_user_id`, `srp_salt` and `v` (`KeyBundle.srp`) at bootstrap or sign-up and
-  on every password change, next to the kind 1 and kind 3 wraps.
-- The client accepts the returned wraps only if `M2` verifies.
+  on every password change. A change needs a fresh proof: the current password or the emailed code.
+- The client accepts the returned recovery wrap only if `M2` verifies.
 - Implementation: `java.math.BigInteger` (`modPow`), since libsodium has no SRP. Pinned by RFC 5054
   Appendix B (the same arithmetic with the 1024-bit group and SHA-1), by the `srp` vector, and
   cross-checked against the server's `server/src/ultimateotp/srp.py`.
@@ -258,15 +260,16 @@ M2 = H(PAD(A) || M1 || K)                                                  (serv
 
 ### 5.1 Device keys and id
 
-- Each device generates `(ed25519_pk, ed25519_sk)` with `crypto_sign_keypair` and, independently,
-  `(x25519_pk, x25519_sk)` with `crypto_box_keypair`. No Ed25519→X25519 conversion.
+- Each device generates `(ed25519_pk, ed25519_sk)` with `crypto_sign_keypair` and, independently, an
+  X-Wing key pair from 32 random bytes `kem_seed` (draft-connolly-cfrg-xwing-kem). `kem_pk` is
+  `ML-KEM-768 public (1184) || X25519 public (32)`, 1216 bytes; the device keeps only the seed.
 - `device_id` (`dev_` + 22 characters) and `account_id` (`acc_` + 22) are assigned by the server.
 
 ### 5.2 Device certificate and trust (contract: `Device.added_by_signature`)
 
 ```
-device_certificate = Ed25519(approver, lines("UOTP-DEVICE-v1", account_id, device_id,
-                                              b64u(ed25519_pk), b64u(x25519_pk)))
+device_certificate = Ed25519(approver, lines("UOTP-DEVICE-v2", account_id, device_id,
+                                              b64u(ed25519_pk), b64u(kem_pk)))
 ```
 
 Each client keeps a **pinned device set** (device id → Ed25519 key) and only accepts heads and
@@ -283,15 +286,17 @@ sealed keys signed by a pinned, non-revoked device:
 ### 5.3 Sealed vault key (contract: `SealedVaultKey`)
 
 ```
-grant_plain      = "UOTP-GRANT-v1" || u32be key_epoch || VK_e[32] || UTF8(account_id)
-sealed_vault_key = crypto_box_seal(grant_plain, recipient.x25519_pk)      (75 + 48 = 123 bytes)
+(shared, ct)     = XWing.Encapsulate(recipient.kem_pk)                    ct: 1088 + 32 bytes
+K                = KDF(shared, 1, "uotpseal")
+AD               = "UOTP-GRANT-v2" || u32be key_epoch || SHA-256(recipient.kem_pk) || UTF8(account_id)
+sealed_vault_key = u8 0x02 || ct[1120] || nonce[24] || AEAD(K, nonce, VK_e, AD)          (1193 bytes)
 seal_signature   = Ed25519(sealer, lines("UOTP-SEAL-v1", account_id, key_epoch,
                                           recipient_device_id, b64u(SHA-256(sealed_vault_key))))
 ```
 
-A sealed box is anonymous (anyone, the server included, can seal to a public key), so the
-recipient opens it only if `seal_signature` verifies with a **pinned** device key, and accepts the
-key only if the `key_epoch` and `account_id` inside match.
+Sealing is anonymous (anyone, the server included, can seal to a public key), so the recipient opens it
+only if `seal_signature` verifies with a **pinned** device key. A wrong `key_epoch`, `account_id` or
+recipient fails the AEAD: ML-KEM never says that a ciphertext is wrong, it gives another secret.
 
 ### 5.4 Pairing a new device (QR + 6 words; contract: `/otp/v1/pairings`)
 
@@ -303,7 +308,7 @@ key only if the `key_epoch` and `account_id` inside match.
 3. A gets the `pairing` event, reads B's keys with `GET /otp/v1/pairings/{id}` and shows the six
    words too:
    ```
-   sas   = BLAKE2b-256("UOTP-SAS-v1" || A.ed25519_pk || B.ed25519_pk || B.x25519_pk)
+   sas   = BLAKE2b-256("UOTP-SAS-v2" || A.ed25519_pk || B.ed25519_pk || B.kem_pk)
    words = the first 66 bits of sas (big-endian bit order), 6 groups of 11 bits, each an index
            into the BIP-39 English list
    ```
@@ -315,8 +320,8 @@ key only if the `key_epoch` and `account_id` inside match.
    verifies the certificate and the seal signature with it, opens the seal, pins A, pulls the
    vault and verifies its head (signed by a pinned device) before trusting any item.
 
-Without another device, B enrolls with an enrollment token and the master password (kind 1) or
-the recovery key (kind 2) from `GET /otp/v1/recovery/keys`.
+Without another device, B logs in with the password (§4.4) or an enrollment token, and opens the vault
+key with the recovery key (kind 2).
 
 ## 6. Vault items
 
@@ -406,10 +411,10 @@ signature = Ed25519(signer, lines("UOTP-HEAD-v1", account_id, version, key_epoch
 
 ## 8. Rotation (after revoking a device; contract: `POST /otp/v1/vault/rotate`)
 
-1. The rotating device asks for the master password (or the recovery key in paranoid mode).
+1. The rotating device asks for the 24 words and checks them against the current recovery wrap.
 2. It generates `VK_{e+1}`, re-encrypts every live item for `version = base + 1` and
-   `key_epoch = e+1`, seals `VK_{e+1}` to every active device (§5.3), re-creates the kind 1, 2, 3
-   wraps (`KEK_rk` from the kind 3 wrap) and signs the new head.
+   `key_epoch = e+1`, seals `VK_{e+1}` to every active device (§5.3), re-creates the
+   recovery wrap and signs the new head. The password record is not touched.
 3. Everything goes in one atomic request; the server deletes older wraps and sealed keys.
 
 Old blobs kept in old backups stay readable with the old `VK` (accepted in `design.md` §3.6).
@@ -485,11 +490,11 @@ https://github.com/muquit/twofa-rescue/blob/main/docs/ente-auth-export-encryptio
 ## 12. What the server must do (and must not)
 
 - Treat every blob, wrap, sealed key and KDF parameter set as opaque bytes (base64url). Validate
-  sizes only: `password_kdf` 29 bytes; `password_wrap` 73 or 146; `recovery_wrap` 73; sealed
-  vault keys 123; item blobs 1 + 4 + 24 + 16 + k·256 bytes with 1 ≤ k ≤ 240 (≤ 61 485).
+  sizes only: `password_kdf` 29 bytes; `recovery_wrap` 73; `kem_public_key` 1216; sealed
+  vault keys 1193; item blobs 1 + 4 + 24 + 16 + k·256 bytes with 1 ≤ k ≤ 240 (≤ 61 485).
 - Verify the four signed statements of the contract (request, head, seal, device certificate).
 - Never receive or log a password, a KEK, `VK` or a recovery key; never try to derive anything
-  from wraps. Rate-limit `GET /otp/v1/recovery/keys` hard (offline brute force needs it).
+  from wraps. Rate-limit `GET /otp/v1/recovery/keys` (it is the way in with the 24 words).
 
 ### 12.1 Request signing (contract "Authentication")
 
@@ -510,28 +515,29 @@ empty body hashes the empty string. The server accepts ±60 s of skew (`stale_re
 
 ```sh
 cd docs/crypto-vectors
-uv run --no-project --with pynacl==1.6.2 python generate_vectors.py > vectors.json
+uv run --no-project --python 3.13 --with pynacl==1.6.2 --with kyber-py==1.2.0 python generate_vectors.py > vectors.json
 ```
 
 | Vector | Kind | Covers |
 |---|---|---|
 | `password_kdf[*]` | deterministic | NFC + UTF-8 + Argon2id; `[1]` is non-ASCII (NFC changes it) |
-| `wraps.*` | deterministic | kinds 1, 2, 3, their API encoding; BIP-39 words of `RK`; `KEK_rk` |
+| `wraps.*` | deterministic | the recovery wrap and its API encoding; BIP-39 words of `RK`; `KEK_rk` |
 | `item` | deterministic | `K_item`, padding, AD (account and offline), blob |
 | `devices` | deterministic | SAS words, device certificate |
 | `head` | deterministic | manifest, head message and signature |
 | `request_signature` | deterministic | canonical request and signature |
-| `sealed_vault_key` | decrypt-only | sealed box (random ephemeral key) and seal signature |
+| `sealed_vault_key` | decrypt-only | X-Wing (fixed randomness), the sealed key and its signature |
 | `export` | decrypt-only | `.uotp` file with 64-byte chunks (several chunks) |
 | `ente_encrypted_export` | decrypt-only | Ente's JSON format |
 | `srp` | deterministic | RFC 5054 Appendix B, login subkey, verifier, `A`, `B`, `u`, `S`, `K`, `M1`, `M2` |
 
 The vectors use cheap Argon2id parameters (`opslimit = 2`, `memlimit = 16 MiB`) so tests stay
 fast; they are inside the reader limits. Ed25519 keys come from fixed 32-byte seeds
-(`crypto_sign_seed_keypair`), X25519 secret keys are fixed bytes. The signed-statement vectors
+(`crypto_sign_seed_keypair`), X-Wing keys too. The signed-statement vectors
 were also checked with the server's own `server/src/ultimateotp/signing.py` (branch `feat/server`).
 
-The Android unit tests (`:core:crypto`) load this file and check every vector.
+The Android unit tests (`:core:crypto`) load this file and check every vector, and also the three vectors of
+the X-Wing draft (`xwing-vectors.json`), which the generator's X-Wing reproduces as well.
 
 ## 14. Deviations from `design.md`
 
@@ -540,7 +546,8 @@ The Android unit tests (`:core:crypto`) load this file and check every vector.
 | Lazysodium or Tink + Bouncy Castle | ionspin libsodium bindings | §1 |
 | Argon2id MODERATE (ops 3, 256 MiB) | sensitive (ops 4, 1 GiB) with a fallback ladder down to (16, 256 MiB) | owner decision 3 for exports; the vault KEK gets the same since it is brute-forceable from a server dump |
 | Export: age preferred | own `.uotp` container (Argon2id + secretstream) | owner decision 3 |
-| Recovery key wraps VK (rotation unclear) | kind 2 wrap + kind 3 (`KEK_rk` under the password) inside `password_wrap` | rotation re-creates the recovery wrap without the recovery key; all wraps stay server-unforgeable |
+| Password and recovery key both wrap VK | only the recovery key does | decision 26; rotation asks for the 24 words |
+| X25519 sealed boxes for the vault key | X-Wing | decision 25 |
 | New device shows the QR, existing device scans | existing device shows the QR (pairing session of the contract) | the contract's flow; the QR carries A's full public key and the SAS still protects B's keys |
 | AD = item_id ‖ vault_id ‖ version | adds `key_epoch`, a label, and uses the commit version and `account_id` of the contract | binds the key epoch; ids as the API defines them |
 | `head_sig` over `hash(sorted item_id:version)` | the contract's manifest (ids, versions and SHA-256 of each blob) | also detects a swapped blob with the same version |
