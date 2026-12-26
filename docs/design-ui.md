@@ -11,9 +11,9 @@ The code is in `android/app/src/main/kotlin/com/qtekfun/ultimateotp/ui/`.
 | | |
 |---|---|
 | Name | UltimateOTP |
-| Mark | A countdown ring with a gap and a hand: the time left on a code. Original artwork. |
+| Mark | A padlock that shows a code and the time it has left, on lime. Original artwork. |
 | Sources | `docs/branding/logo.svg` (icon with background, 108 x 108), `docs/branding/logo-mark.svg` (mark alone). Store graphics should be generated from these. |
-| Launcher icon | Adaptive: `ic_launcher_background`, `ic_launcher_foreground`, `ic_launcher_monochrome` (themed icons). |
+| Launcher icon | Adaptive: `ic_launcher_background`, `ic_launcher_foreground`, `ic_launcher_monochrome` (themed icons). Its name is `launcher_name` (OTP); everywhere else the app is UltimateOTP. |
 | Splash | AndroidX SplashScreen, `Theme.UltimateOTP.Starting`; it stays until the saved theme is read, so there is no light flash in dark mode. |
 | In-app logo | `ic_logo.xml` through `UotpLogo`, on onboarding, the lock screen and Settings > About. |
 

@@ -12,14 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qtekfun.ultimateotp.R
 
-/** The app's mark (a countdown ring with a hand) on a dark rounded tile, as on the launcher icon. */
+/** The app's mark (a padlock with a code and its time left) on a tile of its colour, as on the launcher icon. */
 @Composable
 fun UotpLogo(
     modifier: Modifier = Modifier,
@@ -27,7 +27,7 @@ fun UotpLogo(
     shape: Shape = RoundedCornerShape(size * 0.27f),
 ) {
     Box(
-        modifier.size(size).clip(shape).background(Color(0xFF131A16)),
+        modifier.size(size).clip(shape).background(colorResource(R.color.icon_background)),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(size * 0.62f))
