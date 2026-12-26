@@ -3,8 +3,10 @@
 
 package com.qtekfun.ultimateotp.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -13,17 +15,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -33,7 +35,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.qtekfun.ultimateotp.ui.theme.Space
 
-/** A titled group of rows on one rounded surface, like the sections of the system settings. */
+/** A titled block of rows, like the sections of the system settings. */
 @Composable
 fun SettingsGroup(
     title: String,
@@ -47,9 +49,7 @@ fun SettingsGroup(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = Space.Lg).semantics { heading() },
         )
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column(content = content)
-        }
+        SegmentedColumn(content = content)
     }
 }
 
@@ -64,17 +64,29 @@ fun SettingsRow(
     danger: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
+            .segment()
+            .then(modifier)
             .heightIn(min = 64.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = Space.Lg, vertical = Space.Md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.Lg),
+        horizontalArrangement = Arrangement.spacedBy(Space.Md),
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (danger) colors.errorContainer else colors.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (danger) colors.onErrorContainer else colors.onSecondaryContainer,
+                modifier = Modifier.size(22.dp),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -114,10 +126,4 @@ fun SettingsSwitchRow(
                 .semantics { toggleableState = if (checked) ToggleableState.On else ToggleableState.Off },
         trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
     )
-}
-
-/** Inset divider between rows of a [SettingsGroup]. */
-@Composable
-fun RowDivider() {
-    HorizontalDivider(Modifier.padding(start = 56.dp + Space.Lg), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 }

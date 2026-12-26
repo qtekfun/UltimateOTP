@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PushPin
@@ -36,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -52,9 +53,9 @@ import com.qtekfun.ultimateotp.core.otp.OtpType
 import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 import com.qtekfun.ultimateotp.ui.components.CountdownRing
 import com.qtekfun.ultimateotp.ui.components.IssuerAvatar
+import com.qtekfun.ultimateotp.ui.components.badgeShape
 import com.qtekfun.ultimateotp.ui.theme.CodeStyles
 import com.qtekfun.ultimateotp.ui.theme.Space
-import com.qtekfun.ultimateotp.ui.theme.status
 
 private const val MILLIS = 1_000L
 private const val DENSE_FROM = 6
@@ -82,7 +83,8 @@ fun codeView(
 /**
  * One account: its logo, issuer and account name, the code in groups, a countdown ring (or a next
  * button for HOTP) and, in the last seconds, a faded preview of the next code.
- * Tap copies, long press opens the menu.
+ * Tap copies, long press opens the menu. [shape]: its place in a block of rows. [clearsAfter]: when the
+ * clipboard is cleared, said while [copied].
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -97,6 +99,8 @@ fun CodeCard(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     hidden: Boolean = false,
+    shape: Shape = MaterialTheme.shapes.large,
+    clearsAfter: String = "",
     dragHandle: Modifier = Modifier,
 ) {
     val otp = item.otp
@@ -114,10 +118,13 @@ fun CodeCard(
             else -> pluralStringResource(R.plurals.card_description, seconds, title, subtitle, spokenCode, seconds)
         }
     val container by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainer,
+        when {
+            copied -> MaterialTheme.colorScheme.primaryContainer
+            selected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        },
         label = "card colour",
     )
-    val shape = MaterialTheme.shapes.large
     Surface(
         modifier =
             modifier
@@ -130,13 +137,18 @@ fun CodeCard(
                 ).semantics(mergeDescendants = true) { contentDescription = description },
         shape = shape,
         color = container,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary) else null,
+        border = if (selected && !copied) BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary) else null,
     ) {
         val pad = if (compact) Space.Md else Space.Lg
         val avatar = if (compact) 40.dp else 48.dp
-        val sub = if (copied) stringResource(R.string.copied) else subtitle
+        val sub =
+            when {
+                !copied -> subtitle
+                clearsAfter.isEmpty() -> stringResource(R.string.copied)
+                else -> stringResource(R.string.copied_clears, clearsAfter)
+            }
         val codeText = if (hidden) formatCode("0".repeat(view.code.length)).replace('0', '\u2022') else formatCode(view.code)
-        val codeColor = if (copied) MaterialTheme.status.success else MaterialTheme.colorScheme.onSurface
+        val codeColor = if (copied) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
         val trailing: @Composable () -> Unit = {
             if (otp.type == OtpType.HOTP) {
                 FilledTonalIconButton(onClick = onNext) { Icon(Icons.Filled.Refresh, stringResource(R.string.next_code)) }
@@ -163,7 +175,7 @@ fun CodeCard(
                     Text(
                         sub,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (copied) MaterialTheme.status.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (copied) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { if (copied) liveRegion = LiveRegionMode.Polite },
@@ -188,7 +200,7 @@ fun CodeCard(
                     maxLines = 1,
                     softWrap = false,
                 )
-                if (!hidden) NextPreview(view)
+                if (!hidden) NextPreview(view, if (copied) codeColor else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (compact) {
@@ -220,7 +232,10 @@ fun CodeCard(
 }
 
 @Composable
-private fun NextPreview(view: CodeView) {
+private fun NextPreview(
+    view: CodeView,
+    color: Color,
+) {
     val alpha by animateFloatAsState(if (view.showNext) 1f else 0f, tween(300), label = "next preview")
     val next = view.next
     if (next != null || alpha > 0f) {
@@ -228,7 +243,7 @@ private fun NextPreview(view: CodeView) {
             formatCode(next ?: view.code),
             style = CodeStyles.Small,
             softWrap = false,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = color,
             maxLines = 1,
             modifier = Modifier.alpha(alpha * 0.7f).clearAndSetSemantics {},
         )
@@ -245,15 +260,19 @@ private fun Leading(
     size: Dp,
     modifier: Modifier,
 ) {
-    val success = MaterialTheme.status.success
-    val onSuccess = MaterialTheme.colorScheme.surface
     Crossfade(copied, label = "avatar") { done ->
         if (done) {
             Box(
-                modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(success),
+                modifier.size(size).clip(badgeShape()).background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = onSuccess, modifier = Modifier.size(size * 0.55f))
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier =
+                        Modifier.size(size * 0.55f),
+                )
             }
         } else {
             IssuerAvatar(issuer, label, modifier = modifier, iconKey = iconKey, size = size)

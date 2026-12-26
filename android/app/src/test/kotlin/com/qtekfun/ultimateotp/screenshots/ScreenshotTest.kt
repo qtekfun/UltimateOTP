@@ -21,7 +21,6 @@ import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 import com.qtekfun.ultimateotp.features.TrashContent
 import com.qtekfun.ultimateotp.ui.add.AddContent
 import com.qtekfun.ultimateotp.ui.codes.AddMode
-import com.qtekfun.ultimateotp.ui.codes.AddSheetContent
 import com.qtekfun.ultimateotp.ui.codes.CodesActions
 import com.qtekfun.ultimateotp.ui.codes.CodesContent
 import com.qtekfun.ultimateotp.ui.codes.CodesUi
@@ -136,23 +135,27 @@ class ScreenshotTest(
     @Test fun codesCopied() =
         shot(
             "codes-copied",
-            codes(ui = CodesUi(copiedId = Fixtures.items[2].id, selectedId = Fixtures.items[2].id, sync = SyncIndicator.SYNCED)),
+            codes(
+                ui =
+                    CodesUi(
+                        copiedId = Fixtures.items[2].id,
+                        clearsAfter = "30 s",
+                        selectedId = Fixtures.items[2].id,
+                        sync = SyncIndicator.SYNCED,
+                    ),
+            ),
         )
 
-    @Test fun addSheet() =
-        shot("add-sheet") {
-            Box(Modifier.fillMaxSize()) {
-                codes(ui = CodesUi(sync = SyncIndicator.SYNCED))()
-                SheetOver { AddSheetContent(onChoose = {}) }
-            }
-        }
+    @Test fun addMenu() = shot("add-menu", codes(ui = CodesUi(addMenu = true, sync = SyncIndicator.SYNCED)))
+
+    @Test fun codeDetail() = shot("code-detail", codes(ui = CodesUi(detailId = Fixtures.items[2].id, sync = SyncIndicator.SYNCED)))
 
     @Test fun itemMenu() =
         shot("item-menu") {
             Box(Modifier.fillMaxSize()) {
                 codes()()
                 SheetOver {
-                    ItemMenuContent(Fixtures.items[7], onEdit = {}, onPin = {}, onTags = {}, onNext = {}, onDelete = {})
+                    ItemMenuContent(Fixtures.items[7], onDetail = {}, onEdit = {}, onPin = {}, onTags = {}, onNext = {}, onDelete = {})
                 }
             }
         }
@@ -229,6 +232,8 @@ class ScreenshotTest(
         shot("settings") {
             SettingsContent(
                 settings = Settings(),
+                sync = SyncIndicator.SYNCED,
+                server = "https://otp.example.org",
                 statusText = null,
                 version = "0.2.0",
                 language = "",

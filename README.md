@@ -32,7 +32,7 @@ black themes, and English and Spanish. Design system: [docs/design-ui.md](docs/d
 
 | Codes | Grid | Add | Menu |
 |---|---|---|---|
-| ![Codes](docs/screenshots/phone-dark-codes.png) | ![Grid](docs/screenshots/phone-dark-codes-grid.png) | ![Add](docs/screenshots/phone-dark-add-sheet.png) | ![Menu](docs/screenshots/phone-dark-item-menu.png) |
+| ![Codes](docs/screenshots/phone-dark-codes.png) | ![Grid](docs/screenshots/phone-dark-codes-grid.png) | ![Add](docs/screenshots/phone-dark-add-menu.png) | ![Menu](docs/screenshots/phone-dark-item-menu.png) |
 
 | Light | Welcome | Recovery key | Settings |
 |---|---|---|---|

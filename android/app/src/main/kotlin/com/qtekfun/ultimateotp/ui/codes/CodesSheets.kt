@@ -16,10 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,10 +40,11 @@ import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.core.otp.OtpType
 import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 import com.qtekfun.ultimateotp.ui.components.IssuerAvatar
+import com.qtekfun.ultimateotp.ui.components.SegmentedColumn
 import com.qtekfun.ultimateotp.ui.components.SettingsRow
 import com.qtekfun.ultimateotp.ui.theme.Space
 
-/** The sheets and dialogs of the codes screen: add, account menu, tags, delete confirmation. */
+/** The sheets and dialogs of the codes screen: account menu, tags, delete confirmation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CodesSheets(
@@ -53,16 +52,12 @@ fun CodesSheets(
     ui: CodesUi,
     on: CodesActions,
 ) {
-    if (ui.addSheet) {
-        ModalBottomSheet(onDismissRequest = { on.onAddSheet(false) }) {
-            AddSheetContent(onChoose = on.onAdd)
-        }
-    }
     val menuItem = items.firstOrNull { it.id == ui.menuId }
     if (menuItem != null) {
         ModalBottomSheet(onDismissRequest = { on.onMenu(null) }) {
             ItemMenuContent(
                 item = menuItem,
+                onDetail = { on.onDetail(menuItem.id) },
                 onEdit = { on.onEdit(menuItem.id) },
                 onPin = { on.onTogglePin(menuItem) },
                 onTags = {
@@ -88,40 +83,11 @@ fun CodesSheets(
     }
 }
 
-/** Scan a QR code, enter a key, or import: the three ways to add accounts. */
-@Composable
-fun AddSheetContent(onChoose: (AddMode) -> Unit) {
-    Column(Modifier.navigationBarsPadding().padding(bottom = Space.Lg)) {
-        Text(
-            stringResource(R.string.add_account),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = Space.Lg, vertical = Space.Sm),
-        )
-        SettingsRow(
-            Icons.Filled.QrCodeScanner,
-            stringResource(R.string.add_scan_title),
-            subtitle = stringResource(R.string.add_scan_body),
-            onClick = { onChoose(AddMode.SCAN) },
-        )
-        SettingsRow(
-            Icons.Filled.Keyboard,
-            stringResource(R.string.add_manual_title),
-            subtitle = stringResource(R.string.add_manual_body),
-            onClick = { onChoose(AddMode.MANUAL) },
-        )
-        SettingsRow(
-            Icons.Filled.FileUpload,
-            stringResource(R.string.add_import_title),
-            subtitle = stringResource(R.string.add_import_body),
-            onClick = { onChoose(AddMode.IMPORT) },
-        )
-    }
-}
-
 /** The long-press menu of one account. */
 @Composable
 fun ItemMenuContent(
     item: VaultItem,
+    onDetail: () -> Unit,
     onEdit: () -> Unit,
     onPin: () -> Unit,
     onTags: () -> Unit,
@@ -148,11 +114,18 @@ fun ItemMenuContent(
                 }
             }
         }
-        if (otp.type == OtpType.HOTP) SettingsRow(Icons.Filled.Refresh, stringResource(R.string.next_code), onClick = onNext)
-        SettingsRow(Icons.Filled.Edit, stringResource(R.string.menu_edit), onClick = onEdit)
-        SettingsRow(Icons.Filled.PushPin, stringResource(if (item.favorite) R.string.menu_unpin else R.string.menu_pin), onClick = onPin)
-        SettingsRow(Icons.AutoMirrored.Filled.Label, stringResource(R.string.menu_tags), onClick = onTags)
-        SettingsRow(Icons.Filled.Delete, stringResource(R.string.delete), onClick = onDelete, danger = true)
+        SegmentedColumn(Modifier.padding(horizontal = Space.Gutter)) {
+            SettingsRow(Icons.Filled.OpenInFull, stringResource(R.string.menu_detail), onClick = onDetail)
+            if (otp.type == OtpType.HOTP) SettingsRow(Icons.Filled.Refresh, stringResource(R.string.next_code), onClick = onNext)
+            SettingsRow(Icons.Filled.Edit, stringResource(R.string.menu_edit), onClick = onEdit)
+            SettingsRow(
+                Icons.Filled.PushPin,
+                stringResource(if (item.favorite) R.string.menu_unpin else R.string.menu_pin),
+                onClick = onPin,
+            )
+            SettingsRow(Icons.AutoMirrored.Filled.Label, stringResource(R.string.menu_tags), onClick = onTags)
+            SettingsRow(Icons.Filled.Delete, stringResource(R.string.delete), onClick = onDelete, danger = true)
+        }
     }
 }
 

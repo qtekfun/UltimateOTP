@@ -28,7 +28,7 @@ class ExportImportJourneyTest {
     fun exportEncryptedThenImportTheSameFile() {
         app.launch()
         app.waitFor("Use without a server").click()
-        app.waitFor("UltimateOTP")
+        app.waitFor("Codes")
         app.addFirstEntry("otpauth://totp/Smoke:bob@example.org?secret=JBSWY3DPEHPK3PXQ&issuer=Smoke")
         app.waitForCard("bob@example.org")
 

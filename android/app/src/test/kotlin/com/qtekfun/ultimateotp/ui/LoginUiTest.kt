@@ -126,7 +126,7 @@ class LoginUiTest(
         // The password alone opens nothing.
         ui.waitFor(string(R.string.open_my_codes), 60_000)
         assertNull(runBlocking { vault.account() })
-        ui.type(0, "these are not the words")
+        ui.type(0, List(24) { "wrong" }.joinToString(" "))
         ui.tap(string(R.string.open_my_codes))
         ui.waitFor(string(R.string.wrong_words))
         ui.retype(0, words) // the typo is still there to correct

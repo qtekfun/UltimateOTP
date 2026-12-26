@@ -26,16 +26,15 @@ import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.auth.AuthGate
 import com.qtekfun.ultimateotp.auth.GateResult
 import com.qtekfun.ultimateotp.core.otp.OtpGenerator
-import com.qtekfun.ultimateotp.core.sync.SyncResult
 import com.qtekfun.ultimateotp.core.sync.model.ItemOrder
 import com.qtekfun.ultimateotp.core.sync.model.SortMode
 import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 import com.qtekfun.ultimateotp.core.vault.VaultRepository
 import com.qtekfun.ultimateotp.features.EntryOrderViewModel
 import com.qtekfun.ultimateotp.sync.SyncController
-import com.qtekfun.ultimateotp.sync.SyncStatus
 import com.qtekfun.ultimateotp.ui.components.LocalNetworkAccessPrompt
 import com.qtekfun.ultimateotp.ui.components.currentWidthClass
+import com.qtekfun.ultimateotp.ui.settings.durationText
 import com.qtekfun.ultimateotp.util.AppSettings
 import com.qtekfun.ultimateotp.util.SecureClipboard
 import com.qtekfun.ultimateotp.util.Settings
@@ -69,7 +68,7 @@ class CodesViewModel
                 ItemOrder.sorted(all, mode)
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
         val syncIndicator: StateFlow<SyncIndicator> =
-            sync.status.map(::indicator).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), SyncIndicator.LOCAL)
+            sync.status.map { it.indicator() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), SyncIndicator.LOCAL)
 
         fun copy(code: String) = clipboard.copy(code)
 
@@ -99,15 +98,6 @@ class CodesViewModel
 
         private companion object {
             const val STOP_MS = 5_000L
-
-            fun indicator(status: SyncStatus): SyncIndicator =
-                when {
-                    status.account == null -> SyncIndicator.LOCAL
-                    status.running -> SyncIndicator.SYNCING
-                    status.offline -> SyncIndicator.OFFLINE
-                    status.last is SyncResult.Rejected || status.last == SyncResult.Revoked -> SyncIndicator.PROBLEM
-                    else -> SyncIndicator.SYNCED
-                }
         }
     }
 
@@ -132,10 +122,11 @@ fun CodesScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
-    var addSheet by rememberSaveable { mutableStateOf(false) }
+    var addMenu by rememberSaveable { mutableStateOf(false) }
     var menuId by rememberSaveable { mutableStateOf<String?>(null) }
     var tagsId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var copiedId by remember { mutableStateOf<UUID?>(null) }
     var revealedId by remember { mutableStateOf<UUID?>(null) }
@@ -165,12 +156,14 @@ fun CodesScreen(
             tag = tag,
             grid = settings.gridLayout,
             manualOrder = settings.sortMode == SortMode.MANUAL,
-            addSheet = addSheet,
+            addMenu = addMenu,
+            detailId = find(detailId)?.id,
             menuId = find(menuId)?.id,
             tagsId = find(tagsId)?.id,
             deleteId = find(deleteId)?.id,
             selectedId = find(selectedId)?.id,
             copiedId = copiedId,
+            clearsAfter = durationText(settings.clipboardClearSeconds),
             hideCodes = settings.hideCodes,
             revealedId = revealedId,
             sync = sync,
@@ -185,9 +178,9 @@ fun CodesScreen(
                 },
                 onTag = { tag = it },
                 onToggleGrid = { model.setGrid(!model.settings.value.gridLayout) },
-                onAddSheet = { addSheet = it },
+                onAddMenu = { addMenu = it },
                 onAdd = {
-                    addSheet = false
+                    addMenu = false
                     onAdd(it)
                 },
                 onMenu = {
@@ -196,7 +189,11 @@ fun CodesScreen(
                 },
                 onTagsDialog = { tagsId = it?.toString() },
                 onDeleteDialog = { deleteId = it?.toString() },
-                onSelect = { selectedId = it.toString() },
+                onDetail = {
+                    menuId = null
+                    detailId = it?.toString()
+                    if (it != null) selectedId = it.toString()
+                },
                 onCopy = { item, code ->
                     model.copy(code)
                     copiedId = item.id

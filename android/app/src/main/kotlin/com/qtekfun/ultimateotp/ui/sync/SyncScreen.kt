@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
@@ -71,7 +70,6 @@ import com.qtekfun.ultimateotp.ui.components.IconBadge
 import com.qtekfun.ultimateotp.ui.components.LocalNetworkAccessPrompt
 import com.qtekfun.ultimateotp.ui.components.PasswordField
 import com.qtekfun.ultimateotp.ui.components.RecoveryWordsGrid
-import com.qtekfun.ultimateotp.ui.components.RowDivider
 import com.qtekfun.ultimateotp.ui.components.SettingsGroup
 import com.qtekfun.ultimateotp.ui.components.SettingsRow
 import com.qtekfun.ultimateotp.ui.components.rememberRetainedText
@@ -115,6 +113,7 @@ fun SyncScreen(
     onLogin: () -> Unit,
     onSignup: () -> Unit,
     onSessions: () -> Unit,
+    openRecovery: Boolean = false,
     model: SyncViewModel = hiltViewModel(),
 ) {
     val status by model.status.collectAsState()
@@ -125,6 +124,7 @@ fun SyncScreen(
         active = (step as? SyncStep.Failed)?.reason == SyncStep.Reason.NETWORK,
         onGranted = model::syncNow,
     )
+    var recovery by rememberSaveable { mutableStateOf(openRecovery) }
     var enrollLink by remember { mutableStateOf<EnrollLink?>(null) }
     LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) model.handleLink(initialLink, label) { enrollLink = it } }
     FlowScaffold(title = stringResource(R.string.sync_title), onBack = onBack) {
@@ -133,7 +133,7 @@ fun SyncScreen(
             if (status.account == null) {
                 NoAccount(model, label, enrollLink, onLogin, onSignup) { enrollLink = it }
             } else {
-                WithAccount(model, status.last, status.offline, onSessions)
+                WithAccount(model, status.last, status.offline, onSessions, recovery) { recovery = it }
             }
         }
     }
@@ -381,6 +381,8 @@ private fun WithAccount(
     last: SyncResult?,
     offline: Boolean,
     onSessions: () -> Unit,
+    recovery: Boolean,
+    onRecovery: (Boolean) -> Unit,
 ) {
     val status by model.status.collectAsState()
     val account = status.account ?: return
@@ -445,7 +447,6 @@ private fun WithAccount(
             subtitle = stringResource(R.string.pair_add_body),
             onClick = model::startPairing,
         )
-        RowDivider()
         SettingsRow(
             Icons.Filled.Devices,
             stringResource(R.string.sessions_title),
@@ -455,9 +456,7 @@ private fun WithAccount(
     }
     SettingsGroup(stringResource(R.string.section_account)) {
         ChangePassword(model)
-        RowDivider()
-        NewRecoveryKey(model)
-        RowDivider()
+        NewRecoveryKey(model, recovery, onRecovery)
         SettingsRow(
             Icons.Filled.Upload,
             stringResource(
@@ -494,17 +493,20 @@ private fun WithAccount(
 
 /** Makes and shows a new recovery key after a fresh proof; the old words stop working. */
 @Composable
-private fun NewRecoveryKey(model: SyncViewModel) {
-    var open by rememberSaveable { mutableStateOf(false) }
+private fun NewRecoveryKey(
+    model: SyncViewModel,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+) {
     SettingsRow(
         Icons.Filled.Key,
         stringResource(R.string.new_recovery_key),
         subtitle = stringResource(R.string.new_recovery_key_hint),
-        onClick = { open = true },
+        onClick = { onOpen(true) },
     )
     if (!open) return
     val proof = rememberProof("recovery-proof")
-    ProofDialog(stringResource(R.string.new_recovery_key), proof, model, onDismiss = { open = false }) { model.newRecoveryKey(it) }
+    ProofDialog(stringResource(R.string.new_recovery_key), proof, model, onDismiss = { onOpen(false) }) { model.newRecoveryKey(it) }
 }
 
 /** New master password, proved by the current one or, when it is forgotten, by an emailed code. */
