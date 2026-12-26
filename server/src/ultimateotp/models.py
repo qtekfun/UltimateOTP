@@ -163,16 +163,6 @@ class DeviceKeyInput(_Body):
     seal_signature: Signature
 
 
-class RotateRequest(_Body):
-    base_version: int = Field(ge=0)
-    new_key_epoch: int = Field(ge=2)
-    head: HeadInput
-    upserts: list[Upsert] = Field(default_factory=list, max_length=MAX_CHANGES)
-    deletes: list[ItemId] = Field(default_factory=list, max_length=MAX_CHANGES)
-    keys: KeyBundle
-    device_keys: list[DeviceKeyInput] = Field(min_length=1, max_length=MAX_CHANGES)
-
-
 class ReauthSrp(_Body):
     session_id: SrpSessionId
     srp_m1: SrpProof
@@ -183,6 +173,18 @@ class Reauth(_Body):
 
     email_code: EmailCode | None = None
     srp: ReauthSrp | None = None
+
+
+class RotateRequest(_Body):
+    base_version: int = Field(ge=0)
+    new_key_epoch: int = Field(ge=2)
+    head: HeadInput
+    upserts: list[Upsert] = Field(default_factory=list, max_length=MAX_CHANGES)
+    deletes: list[ItemId] = Field(default_factory=list, max_length=MAX_CHANGES)
+    keys: KeyBundle
+    device_keys: list[DeviceKeyInput] = Field(min_length=1, max_length=MAX_CHANGES)
+    roster_signature: Signature
+    reauth: Reauth | None = None
 
 
 class PutKeysRequest(_Body):

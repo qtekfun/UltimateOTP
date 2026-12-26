@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from tests.client import Device, Vault, unwrap_with_recovery_key
 from tests.conftest import LAN_CLIENT, PASSWORD, PUBLIC_CLIENT, Bootstrapped, FakeClock, Server
 from tests.fakes import NtfyInbox, ntfy_server
-from ultimateotp import b64, cli
+from ultimateotp import b64, cli, srp
 from ultimateotp.app import create_app
 from ultimateotp.settings import Settings
 
@@ -126,6 +126,45 @@ def test_lockout_is_exponential(
         row = server.service.list_accounts()[0]
         assert row["srp"] is True
     assert server.service.metrics.value("uotp_events_total", "srp.lockout") == 2
+
+
+def test_a_handshake_opened_before_the_lockout_is_locked_too(
+    make_settings: Callable[..., Settings], make_server: Callable[[Settings], Server]
+) -> None:
+    """Opening many handshakes first must not give more guesses than the lockout allows."""
+    server = make_server(make_settings(srp_lockout_threshold=3, srp_lockout_base_s=60))
+    with server.client() as lan:
+        owner = _account(server, lan)
+        _, ready = owner.device.reauth_srp(PASSWORD)
+        a = srp.new_ephemeral()
+        srp_a = b64.encode(srp.GROUP_4096.pad(srp.client_public(srp.GROUP_4096, a)))
+        opened = lan.post("/otp/v1/srp/session", json={"email": EMAIL, "srp_a": srp_a}).json()
+        for _ in range(3):
+            assert Device(lan).srp_login(EMAIL, "guess").status_code == 401
+        dev = Device(lan)
+        device = {"ed25519_public_key": dev.ed25519, "kem_public_key": dev.kem, "label": "x"}
+        late = dev.post(
+            "/otp/v1/srp/verify",
+            {
+                "session_id": opened["session_id"],
+                "srp_m1": b64.encode(bytes(32)),
+                "device": device,
+            },
+        )
+        assert (late.status_code, late.json()["code"]) == (429, "account_locked")
+        late = owner.device.post("/otp/v1/account/delete", {"reauth": {"srp": ready}})
+        assert (late.status_code, late.json()["code"]) == (429, "account_locked")
+
+
+def test_decoy_fields_share_nothing(lan: TestClient, owner: Bootstrapped) -> None:
+    """A real account's id and salts are independent, so a decoy's must look it as well."""
+    ghost = lan.post("/otp/v1/srp/attributes", json={"email": "nobody@example.org"}).json()
+    uid = bytes.fromhex(ghost["srp_user_id"].replace("-", ""))
+    kdf_salt = b64.decode(ghost["password_kdf"])[-16:]
+    srp_salt = b64.decode(ghost["srp_salt"])
+    assert uid[:6] != kdf_salt[:6]
+    assert srp_salt != kdf_salt
+    assert uid[:6] != srp_salt[:6]
 
 
 def test_unknown_addresses_get_decoys(server: Server, owner: Bootstrapped, lan: TestClient) -> None:

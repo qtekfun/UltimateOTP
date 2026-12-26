@@ -72,7 +72,11 @@ def test_upgrade_keeps_every_row_and_scrubs_addresses(settings: Settings, legacy
     assert before["accounts"], "the fixture has an account"
     assert {d["last_ip"] for d in before["devices"]} == {"192.168.1.10", "203.0.113.7"}
     applied = db.migrate(legacy_db, settings.migrations_dir)
-    assert [m.name for m in applied] == ["0002_hardening.sql", "0003_post_quantum.sql"]
+    assert [m.name for m in applied] == [
+        "0002_hardening.sql",
+        "0003_post_quantum.sql",
+        "0004_security_review.sql",
+    ]
     assert db.migrate(legacy_db, settings.migrations_dir) == []  # idempotent
     after = _snapshot(legacy_db, ORIGINAL_TABLES)
     for table in ORIGINAL_TABLES:
@@ -88,6 +92,8 @@ def test_upgrade_keeps_every_row_and_scrubs_addresses(settings: Settings, legacy
                 assert "password_wrap" not in new
             if table == "devices":
                 expected["last_ip"] = None  # the server no longer keeps client addresses
+            if table == "email_codes":
+                assert new["purpose"] == "login"
             if table == "srp_sessions":
                 assert new["purpose"] == "login"
             assert kept == expected, table

@@ -4,8 +4,10 @@
 package com.qtekfun.ultimateotp.util
 
 import android.app.Application
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,5 +65,16 @@ class AppSettingsAndClipboardTest {
                 .text
                 .toString(),
         )
+    }
+
+    @Test
+    fun `the alarm clears a code left behind, and nothing else`() {
+        val manager = context.getSystemService(ClipboardManager::class.java)
+        SecureClipboard(context, scope, AppSettings(context)).copy("123456")
+        ClipboardClearReceiver().onReceive(context, Intent())
+        assertNull(manager.primaryClip)
+        manager.setPrimaryClip(ClipData.newPlainText("note", "keep me"))
+        ClipboardClearReceiver().onReceive(context, Intent())
+        assertNotNull(manager.primaryClip)
     }
 }

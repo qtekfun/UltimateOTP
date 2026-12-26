@@ -248,8 +248,8 @@ Rule: nothing Android-specific goes over the wire; every format is versioned (`v
 
 ## 5. MVP scope vs later, with effort
 
-Estimates assume one experienced developer working like on UltimateTunes (Claude-assisted,
-tests + CI + F-Droid packaging included). Ranges, not promises.
+Estimates assume one experienced developer working like on UltimateTunes (tests + CI +
+F-Droid packaging included). Ranges, not promises.
 
 | Milestone | Content | Person-weeks |
 |---|---|---|

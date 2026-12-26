@@ -80,6 +80,7 @@ internal fun Project.configureQuality(
         apply("app.cash.licensee")
         apply("org.jetbrains.kotlinx.kover")
     }
+    apply(mapOf("from" to isolated.rootProject.projectDirectory.file("gradle/patched.gradle.kts")))
 
     extensions.configure<DetektExtension> {
         buildUponDefaultConfig = true

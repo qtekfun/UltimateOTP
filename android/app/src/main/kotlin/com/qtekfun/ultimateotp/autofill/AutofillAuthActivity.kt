@@ -4,7 +4,9 @@
 package com.qtekfun.ultimateotp.autofill
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.service.autofill.Dataset
@@ -22,7 +24,9 @@ import androidx.lifecycle.lifecycleScope
 import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.core.otp.OtpGenerator
 import com.qtekfun.ultimateotp.core.otp.OtpType
+import com.qtekfun.ultimateotp.core.support.autofill.AutofillMatcher
 import com.qtekfun.ultimateotp.core.support.diag.DiagnosticsLog
+import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 import com.qtekfun.ultimateotp.core.vault.VaultRepository
 import com.qtekfun.ultimateotp.core.vault.VaultState
 import com.qtekfun.ultimateotp.core.vault.secure.AuthenticationRequiredException
@@ -118,21 +122,16 @@ class AutofillAuthActivity : FragmentActivity() {
         val fields = intent.getParcelableArrayListExtra<AutofillId>(EXTRA_FIELDS).orEmpty()
         if (fields.isEmpty()) return null
         val items = vault.items.first()
+        val origin = FormOrigin.of(this, intent.getStringExtra(EXTRA_PACKAGE), intent.getStringExtra(EXTRA_DOMAIN))
         return when (intent.getStringExtra(EXTRA_MODE)) {
             AutofillResponses.MODE_UNLOCK -> {
-                val matches =
-                    AutofillResponses.matches(
-                        items,
-                        intent.getStringExtra(EXTRA_PACKAGE),
-                        intent.getStringExtra(EXTRA_DOMAIN),
-                        packageName,
-                    )
-                AutofillResponses.datasetsResponse(this, matches, fields)
+                AutofillResponses.datasetsResponse(this, AutofillResponses.matches(items, origin, packageName), fields, origin)
             }
 
             AutofillResponses.MODE_DATASET -> {
                 val id = runCatching { UUID.fromString(intent.getStringExtra(EXTRA_ITEM)) }.getOrNull() ?: return null
                 val item = items.firstOrNull { it.id == id } ?: return null
+                if (intent.getBooleanExtra(EXTRA_CONFIRM, true) && !confirmed(item, origin)) return null
                 // HOTP: the counter is stored before the code is shown, like on the codes screen.
                 val live = if (item.otp.type == OtpType.HOTP) vault.nextHotpCounter(id) ?: return null else item
                 val code = OtpGenerator.code(live.otp, System.currentTimeMillis())
@@ -148,11 +147,59 @@ class AutofillAuthActivity : FragmentActivity() {
         }
     }
 
+    /** The entry was guessed: says where the code goes and asks. "Always" associates the place with the entry. */
+    private suspend fun confirmed(
+        item: VaultItem,
+        origin: FormOrigin,
+    ): Boolean {
+        val place = origin.webDomain?.let(AutofillMatcher::hostOf) ?: origin.packageName.orEmpty()
+        val app = appLabel(origin.packageName.orEmpty())
+        val text =
+            when {
+                origin.webDomain == null -> getString(R.string.autofill_confirm_app, app, place)
+                origin.knownBrowser -> getString(R.string.autofill_confirm_page, place)
+                else -> getString(R.string.autofill_confirm_unknown, app, place)
+            }
+        val name = item.otp.issuer.ifBlank { item.otp.label }
+        val answer =
+            suspendCoroutine { cont ->
+                val dialog =
+                    AlertDialog
+                        .Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(getString(R.string.autofill_confirm_title, name))
+                        .setMessage(text)
+                        .setPositiveButton(R.string.autofill_confirm_once) { _, _ -> cont.resume(Answer.ONCE) }
+                        .setNegativeButton(R.string.cancel) { d, _ -> d.cancel() }
+                        .setOnCancelListener { cont.resume(Answer.NO) }
+                // An app that only says it shows a page never gets it for good.
+                if (origin.webDomain == null || origin.knownBrowser) {
+                    dialog.setNeutralButton(R.string.autofill_confirm_always) { _, _ -> cont.resume(Answer.ALWAYS) }
+                }
+                dialog
+                    .show()
+                    .window
+                    ?.decorView
+                    ?.filterTouchesWhenObscured = true
+            }
+        if (answer == Answer.ALWAYS) vault.setAutofillAssociations(item.id, item.autofill + place)
+        return answer != Answer.NO
+    }
+
+    private enum class Answer { NO, ONCE, ALWAYS }
+
+    private fun appLabel(name: String): String =
+        try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(name, 0)).toString()
+        } catch (_: PackageManager.NameNotFoundException) {
+            name
+        }
+
     companion object {
         const val EXTRA_MODE = "mode"
         const val EXTRA_ITEM = "item"
         const val EXTRA_FIELDS = "fields"
         const val EXTRA_PACKAGE = "package"
         const val EXTRA_DOMAIN = "domain"
+        const val EXTRA_CONFIRM = "confirm"
     }
 }

@@ -3,6 +3,7 @@
 
 package com.qtekfun.ultimateotp.core.sync.account
 
+import com.qtekfun.ultimateotp.core.crypto.CryptoException
 import com.qtekfun.ultimateotp.core.sync.AccountState
 import com.qtekfun.ultimateotp.core.sync.SyncEngine
 import com.qtekfun.ultimateotp.core.sync.SyncResult
@@ -92,20 +93,35 @@ class AccountManagement(
 
     /**
      * Revokes every other device, then rotates the vault key so they cannot read anything new.
-     * Rotation needs [recoveryWords]; they are checked before anything is revoked, and without
-     * them the devices are still signed out and [SignedOutOthers.rotated] is false.
+     * Rotation needs [recoveryWords], checked before anything is revoked, and [proof]. Without the
+     * words, or if the rotation fails, the devices are still signed out and
+     * [SignedOutOthers.rotated] is false: the sync screen keeps asking for it.
      */
-    suspend fun signOutOthers(recoveryWords: String? = null): SignedOutOthers {
+    suspend fun signOutOthers(
+        recoveryWords: String? = null,
+        proof: ReauthProof? = null,
+    ): SignedOutOthers {
         recoveryWords?.let { engine.checkRecoveryWords(it) }
         val account = account()
         val result = api(account).revokeOthers(signer(account))
         var rotated = false
         if (recoveryWords != null && result.revoked.isNotEmpty()) {
-            val outcome = withContext(Dispatchers.Default) { engine.rotate(recoveryWords) }
+            val outcome = withContext(Dispatchers.Default) { rotateOrNull(recoveryWords, proof) }
             rotated = outcome is SyncResult.Synced
         }
         return SignedOutOthers(result.revoked.size, rotated)
     }
+
+    /** The devices are signed out by now, so a refused proof is reported as "not rotated", not as a failure. */
+    private suspend fun rotateOrNull(
+        recoveryWords: String,
+        proof: ReauthProof?,
+    ): SyncResult? =
+        try {
+            engine.rotate(recoveryWords, proof)
+        } catch (_: CryptoException.AuthenticationFailed) {
+            null
+        }
 
     /** Everything the server holds for the account, as one JSON document (ciphertext and public keys only). */
     suspend fun exportEverything(): String {

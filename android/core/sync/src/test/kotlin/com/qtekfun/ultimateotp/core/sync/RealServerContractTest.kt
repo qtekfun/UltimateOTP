@@ -9,6 +9,7 @@ import com.qtekfun.ultimateotp.core.sync.account.ReauthProof
 import com.qtekfun.ultimateotp.core.sync.api.Signer
 import com.qtekfun.ultimateotp.core.sync.api.UotpApi
 import com.qtekfun.ultimateotp.core.sync.fake.InMemorySyncStore
+import com.qtekfun.ultimateotp.core.sync.fake.confirmDevice
 import com.qtekfun.ultimateotp.core.sync.login.AccountProblem
 import com.qtekfun.ultimateotp.core.sync.login.EmailSignup
 import com.qtekfun.ultimateotp.core.sync.login.SrpEmailLogin
@@ -241,7 +242,7 @@ class RealServerContractTest {
             b.engine.sync()
             // A confirms the device it did not pair itself (crypto-format.md §5.2).
             a.engine.devices()
-            a.engine.trustDevice(requireNotNull(b.store.account()).deviceId)
+            a.engine.confirmDevice(requireNotNull(b.store.account()).deviceId)
 
             val events = Channel<ServerEvent>(Channel.UNLIMITED)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -413,12 +414,12 @@ class RealServerContractTest {
             val (device, sas) = requireNotNull(a.engine.pairingCandidate(link.pairingId))
             assertEquals(joined.sasWords, sas)
             a.engine.approvePairing(link.pairingId, device)
-            assertTrue(b.engine.awaitPairing(joined, "Phone B"))
+            b.engine.adoptPairing(joined, "Phone B", requireNotNull(b.engine.awaitPairing(joined)))
             assertInstanceOf(SyncResult.Synced::class.java, b.engine.sync())
             assertEquals(listOf("alice"), labels(b))
 
             // A rotation seals the new key to every device; the password login record is untouched.
-            assertInstanceOf(SyncResult.Synced::class.java, a.engine.rotate(words.joinToString(" ")))
+            assertInstanceOf(SyncResult.Synced::class.java, a.engine.rotate(words.joinToString(" "), ReauthProof.Password(PASSWORD)))
             b.store.add(otp("bob"))
             assertInstanceOf(SyncResult.Synced::class.java, b.engine.sync())
             a.engine.sync()

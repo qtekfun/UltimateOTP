@@ -42,8 +42,9 @@ object Scrypt {
     ): ByteArray {
         if (n < 2 || n and (n - 1) != 0) invalidFormat("scrypt N must be a power of two")
         if (r < 1 || p < 1 || p > MAX_PARALLELISM) invalidFormat("scrypt r or p out of range")
-        val memory = BLOCK_BYTES.toLong() * r * (n + p + 2)
-        if (memory > MAX_MEMORY_BYTES) invalidFormat("scrypt parameters need too much memory")
+        // Each factor first: their product can wrap around even in 64 bits.
+        val blocks = MAX_MEMORY_BYTES / BLOCK_BYTES
+        if (r > blocks || n > blocks || r.toLong() * (n.toLong() + p + 2) > blocks) invalidFormat("scrypt parameters need too much memory")
         val bytes = Pbkdf2.derive(Pbkdf2.HMAC_SHA256, password, salt, 1, p * BLOCK_BYTES * r)
         val words = IntArray(bytes.size / INT_BYTES) { le32(bytes, it * INT_BYTES) }
         val v = IntArray(BLOCK_WORDS * r * n)

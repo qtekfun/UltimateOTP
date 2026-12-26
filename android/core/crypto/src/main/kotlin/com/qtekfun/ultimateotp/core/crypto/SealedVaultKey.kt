@@ -95,6 +95,12 @@ object Sas {
     private const val USED_BYTES = 9
     private const val SPARE_BITS = USED_BYTES * 8 - WORDS * BITS_PER_WORD
 
+    /** The words of one device by itself: every screen that lists it shows the same ones. */
+    fun deviceWords(
+        ed25519: ByteArray,
+        kem: ByteArray,
+    ): List<String> = words(ed25519, ed25519, kem)
+
     fun words(
         approverEd25519: ByteArray,
         joinerEd25519: ByteArray,
