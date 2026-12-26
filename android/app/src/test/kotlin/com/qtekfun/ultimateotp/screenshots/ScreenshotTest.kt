@@ -28,6 +28,7 @@ import com.qtekfun.ultimateotp.ui.codes.ItemMenuContent
 import com.qtekfun.ultimateotp.ui.codes.SyncIndicator
 import com.qtekfun.ultimateotp.ui.components.currentWidthClass
 import com.qtekfun.ultimateotp.ui.edit.EditContent
+import com.qtekfun.ultimateotp.ui.edit.IconPickerContent
 import com.qtekfun.ultimateotp.ui.lock.LockContent
 import com.qtekfun.ultimateotp.ui.lock.WelcomeContent
 import com.qtekfun.ultimateotp.ui.settings.SettingsActions
@@ -187,6 +188,14 @@ class ScreenshotTest(
     }
 
     @Test fun edit() = shot("edit") { EditContent(Fixtures.items[0], onSave = {}, onDelete = {}, onBack = {}) }
+
+    @Test fun iconPicker() =
+        shot("icon-picker") {
+            Box(Modifier.fillMaxSize()) {
+                EditContent(Fixtures.items[7], onSave = {}, onDelete = {}, onBack = {})
+                SheetOver { IconPickerContent(onImage = {}, onAutomatic = {}, onLogo = {}) }
+            }
+        }
 
     @Test fun welcome() = shot("welcome") { WelcomeContent(onChoice = {}, widthClass = currentWidthClass()) }
 

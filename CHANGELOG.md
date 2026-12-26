@@ -14,6 +14,21 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
+Android `versionCode` 9. Tag `v0.6.0`. The server and its API do not change.
+
+### Added
+
+- **Your own icons**: "Change icon" in the edit screen puts an image of the phone, or any of the included
+  logos, on an account. The image is reduced and kept inside the encrypted entry, so it syncs and goes in the
+  encrypted export; the app downloads nothing. Older versions of the app show the letter and keep the image.
+
+### Fixed
+
+- Importing an encrypted export kept no chosen icon.
+- The result of an export or import is shown next to the button; it could be off the screen.
+
 ## [0.5.0] - 2026-12-26
 
 Android `versionCode` 8. Tag `v0.5.0`. The server and its API do not change.

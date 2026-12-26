@@ -495,6 +495,10 @@ private fun DataGroup(
     actions: SettingsActions,
 ) {
     SettingsGroup(stringResource(R.string.section_backup)) {
+        // First, next to what was just tapped: at the end it could be off the screen.
+        if (statusText != null) {
+            SettingsRow(Icons.Filled.AdminPanelSettings, statusText)
+        }
         SettingsRow(
             Icons.Filled.FileDownload,
             stringResource(R.string.export_encrypted),
@@ -515,9 +519,6 @@ private fun DataGroup(
             onClick = actions.onImport,
         )
         SettingsRow(Icons.Filled.Delete, stringResource(R.string.trash), onClick = actions.onTrash)
-        if (statusText != null) {
-            SettingsRow(Icons.Filled.AdminPanelSettings, statusText)
-        }
     }
 }
 

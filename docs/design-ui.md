@@ -86,8 +86,9 @@ at most 640 dp wide and centred.
   (>= 840 dp, e.g. the inner display) is a list plus a detail pane for the selected account.
   `WidthClass` is computed from the configuration, so fold/unfold re-lays out without losing state
   (selection, search, dialogs use `rememberSaveable`).
+* **Edit**: name, tags, notes, pin and icon (an image of the phone, one of the included logos, or automatic).
 * **Settings**: the sync state and a sync button on top, then blocks of rows; the theme is chosen in place.
-* **Add / Edit / Sessions / Sync / Sign-up / Log-in / Lock / Welcome**: see
+* **Add / Sessions / Sync / Sign-up / Log-in / Lock / Welcome**: see
   `docs/screenshots/`.
 
 ## Motion, haptics, accessibility

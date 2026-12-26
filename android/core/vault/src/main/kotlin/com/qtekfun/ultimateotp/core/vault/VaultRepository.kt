@@ -291,7 +291,7 @@ class VaultRepository(
                         account.otp,
                         account.notes,
                         account.favorite,
-                        null,
+                        account.icon,
                         now,
                         now,
                         deviceId(),
