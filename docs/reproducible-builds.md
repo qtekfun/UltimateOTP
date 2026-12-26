@@ -138,6 +138,11 @@ requests** (only the Release workflow on tags), so a Dependabot PR is not checke
 tagged. Adding a workflow that runs `./gradlew check` on pull requests would make step 4 automatic; this
 is listed in the open points of the release preparation.
 
+Some build tools ask for old libraries with known vulnerabilities. The `patched` bundle of
+`libs.versions.toml` gives the lowest version without them, and `gradle/patched.gradle.kts` applies it to every
+configuration (the `buildscript` blocks do so for the plugins themselves). It only raises versions; remove a line
+once its owner asks for a newer one.
+
 ### Server
 
 `server/uv.lock` pins the Python dependencies with hashes (`uv sync --locked` in the Dockerfile) and the
