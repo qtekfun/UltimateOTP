@@ -3,15 +3,21 @@
 
 package com.qtekfun.ultimateotp.ui.sync
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,10 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -44,9 +52,9 @@ import com.qtekfun.ultimateotp.ui.components.LocalNetworkAccessPrompt
 import com.qtekfun.ultimateotp.ui.components.PasswordField
 import com.qtekfun.ultimateotp.ui.components.StepHeader
 import com.qtekfun.ultimateotp.ui.components.rememberRetainedText
+import com.qtekfun.ultimateotp.ui.theme.Space
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -198,6 +206,8 @@ class LoginViewModel
 
 private const val CODE_LENGTH = 6
 private const val STEPS = 4
+private const val WORDS = 24
+private val BLANKS = Regex("\\s+")
 private const val PASSWORD_STEP = 3
 
 private fun position(step: LoginStep): Int? =
@@ -377,6 +387,9 @@ private fun WordsStep(
     onWords: (String) -> Unit,
 ) {
     var words by rememberRetainedText("login-words")
+    val count = words.split(BLANKS).count { it.isNotEmpty() }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     StepHeader(Icons.Filled.Key, stringResource(R.string.login_words_title), stringResource(R.string.login_words_body))
     OutlinedTextField(
         words,
@@ -390,8 +403,24 @@ private fun WordsStep(
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
         modifier = Modifier.fillMaxWidth(),
     )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+        Text(
+            stringResource(R.string.words_count, count, WORDS),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalButton(onClick = {
+            scope.launch {
+                val clip = clipboard.getClipEntry()?.clipData
+                if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.let { words = it.toString() }
+            }
+        }) {
+            Icon(Icons.Filled.ContentPaste, contentDescription = null)
+            Text(stringResource(R.string.paste), modifier = Modifier.padding(start = Space.Sm))
+        }
+    }
     step.problem?.let { Callout(accountProblemText(it), kind = CalloutKind.ERROR) }
-    Button(enabled = words.isNotBlank(), onClick = { onWords(words) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+    Button(enabled = count == WORDS, onClick = { onWords(words) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Text(stringResource(R.string.open_my_codes))
     }
 }

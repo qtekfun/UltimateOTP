@@ -1,6 +1,6 @@
 # UI design system
 
-The Android app's look: a dark-first, green-accented Material 3 theme, vector brand icons next to
+The Android app's look: a dark-first, green-accented Material 3 Expressive theme, vector brand icons next to
 every account, and screens that adapt from the Pixel 9 Pro Fold's cover display to its inner display.
 The code is in `android/app/src/main/kotlin/com/qtekfun/ultimateotp/ui/`.
 
@@ -43,7 +43,7 @@ down to `labelSmall` 11 sp. Codes and recovery words use **JetBrains Mono** (OFL
 
 | Style | Size | Where |
 |---|---|---|
-| `CodeStyles.Hero` | 52 sp | the detail pane |
+| `CodeStyles.Hero` | 52 sp, shrinks to fit | the account shown large |
 | `CodeStyles.Large` | 30 sp | list cards |
 | `CodeStyles.Medium` | 24 sp | grid cards |
 | `CodeStyles.Small` | 17 sp | next-code preview, recovery words |
@@ -60,33 +60,40 @@ at most 640 dp wide and centred.
 
 | Component | Use |
 |---|---|
-| `IssuerAvatar` | brand icon on its colour, or a letter on a stable colour |
-| `CountdownRing` | animated ring, accent / amber (last third) / red (last five seconds), seconds inside |
+| `IssuerAvatar` | brand icon on its colour, or a letter on a stable colour, on an Expressive shape that is stable too |
+| `SegmentedColumn`, `segmentShape` | rows that read as one block: round outside, thin gaps inside |
+| `heroShape`, `badgeShape` | the shapes behind the logo and behind icon badges |
+| `CountdownRing` | wavy ring, accent / amber (last third) / red (last five seconds), seconds inside |
 | `Callout` | bordered info / warning / error / success card with icon |
 | `StrengthMeter` | four-segment bar plus words |
 | `RecoveryWordsGrid`, `CopyWordsButton` | the 24 words in a bordered 2 (3 when wide) column grid |
-| `FlowScaffold`, `StepProgress`, `StepHeader` | sign-up, log-in and detail screens: top bar, "Step n of m", centred column |
-| `SettingsGroup`, `SettingsRow`, `SettingsSwitchRow` | grouped settings with icons |
+| `FlowScaffold`, `StepProgress`, `StepHeader` | sign-up, log-in and detail screens: top bar, wavy "Step n of m" bar, centred column |
+| `SettingsGroup`, `SettingsRow`, `SettingsSwitchRow` | blocks of settings rows with round icon badges |
 | `PasswordField` | password with a show/hide eye |
 | `UotpLogo` | the mark on its tile |
 
 ## Screens
 
 * **Codes** (`ui/codes/`): collapsing large top bar with search, sync state, lock and an overflow menu;
-  tag chips and a list/grid toggle; pinned section; cards with logo, name, grouped code and ring; tap
-  copies (haptic, in-place check), long press opens the account menu sheet (edit, pin, tags, delete);
-  HOTP has a next button; the last five seconds show the next code faded; extended FAB opens the add
-  sheet (scan, enter manually, import). Empty state with illustration and two actions.
+  pill tag filters and a list/grid toggle; pinned section; one block of rows per section (separate cards
+  in the grid) with logo, name, grouped code and ring; tap copies (haptic; the row turns green, says when
+  the clipboard is cleared), long press opens the account menu sheet (show large, edit, pin, tags, delete);
+  HOTP has a next button; the last five seconds show the next code faded; the "+" button opens into
+  scan, enter manually and import. The empty state offers the same three, scanning first.
+* **Account shown large**: big code and ring, copy, edit, delete and pin. A screen of its own on a phone,
+  the second pane when unfolded.
 * **Adaptive**: compact is one column (or a 2-column grid); medium has several columns; expanded
   (>= 840 dp, e.g. the inner display) is a list plus a detail pane for the selected account.
   `WidthClass` is computed from the configuration, so fold/unfold re-lays out without losing state
   (selection, search, dialogs use `rememberSaveable`).
-* **Add / Edit / Settings / Sessions / Sync / Sign-up / Log-in / Lock / Welcome**: see
+* **Settings**: the sync state and a sync button on top, then blocks of rows; the theme is chosen in place.
+* **Add / Edit / Sessions / Sync / Sign-up / Log-in / Lock / Welcome**: see
   `docs/screenshots/`.
 
 ## Motion, haptics, accessibility
 
-* Ring animates linearly between ticks; colour cross-fades; avatar cross-fades to a check on copy;
+* Expressive motion scheme. Waves stand still (a list has many rings); the ring's arc moves with each
+  tick; its colour cross-fades; avatar cross-fades to a check on copy;
   screens slide and fade; predictive back is enabled (`enableOnBackInvokedCallback`).
 * Haptics: `LongPress` when the menu opens, `Confirm` on copy.
 * Cards are one TalkBack element with a spoken description (digits spaced, seconds left) and named

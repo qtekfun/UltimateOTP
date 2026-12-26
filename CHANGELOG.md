@@ -14,6 +14,26 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+Android `versionCode` 8. Tag `v0.5.0`. The server and its API do not change.
+
+### Changed
+
+- The whole app moves to **Material 3 Expressive**: large titles, rows in blocks, shaped logos, a wavy
+  countdown and step bar, and springier motion.
+- Copying a code turns its row green and says when the clipboard is cleared.
+- The "+" button opens into its three choices instead of a sheet.
+- With no accounts yet, "Scan a QR code" goes straight to the camera.
+- Settings start with the sync state and a button to sync now; the theme is chosen in place.
+- The welcome screen is shorter, and the logo has more contrast in the light theme.
+
+### Added
+
+- An account can be shown large on a phone too: long press, "Show large".
+- When opening the codes with the 24 words: a paste button and a count of the words written.
+- Settings have a shortcut to make new recovery words.
+
 ## [0.4.0] - 2026-12-26
 
 Android `versionCode` 7. Tag `v0.4.0`. Server API contract **2.0.0**, crypto format **2**. An account made with 0.3.0 or earlier does not work with this

@@ -117,10 +117,9 @@ class AppDriver {
         }
     }
 
-    /** From the empty codes screen: "Add your first account", "Import", paste [uri]. */
+    /** From the empty codes screen: "Import from another app", paste [uri]. */
     fun addFirstEntry(uri: String) {
-        tap("Add your first account")
-        tap("Import")
+        tap("Import from another app")
         fill(0, uri)
         tapAfterScrolling("Add")
     }

@@ -5,7 +5,10 @@ package com.qtekfun.ultimateotp.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -23,9 +26,10 @@ val MaterialTheme.status: StatusColors
     get() = LocalStatusColors.current
 
 /**
- * Dark-first Material 3. [dynamicColor] (Android 12+, off by default) takes the wallpaper palette;
+ * Dark-first Material 3 Expressive. [dynamicColor] (Android 12+, off by default) takes the wallpaper palette;
  * [amoled] makes the dark background true black.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UotpTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
@@ -55,7 +59,13 @@ fun UotpTheme(
             }
         }
     CompositionLocalProvider(LocalStatusColors provides if (dark) DarkStatusColors else LightStatusColors) {
-        MaterialTheme(colorScheme = colors, typography = UotpTypography, shapes = UotpShapes, content = content)
+        MaterialExpressiveTheme(
+            colorScheme = colors,
+            motionScheme = MotionScheme.expressive(),
+            typography = UotpTypography,
+            shapes = UotpShapes,
+            content = content,
+        )
     }
 }
 

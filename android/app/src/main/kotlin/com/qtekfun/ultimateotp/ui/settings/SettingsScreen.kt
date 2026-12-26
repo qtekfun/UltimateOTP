@@ -42,6 +42,9 @@ import com.qtekfun.ultimateotp.core.sync.model.SortMode
 import com.qtekfun.ultimateotp.core.vault.ImportOutcome
 import com.qtekfun.ultimateotp.core.vault.VaultTransfer
 import com.qtekfun.ultimateotp.features.FeatureSettingsViewModel
+import com.qtekfun.ultimateotp.sync.SyncController
+import com.qtekfun.ultimateotp.sync.SyncStatus
+import com.qtekfun.ultimateotp.ui.codes.indicator
 import com.qtekfun.ultimateotp.ui.components.PasswordField
 import com.qtekfun.ultimateotp.ui.components.rememberRetainedText
 import com.qtekfun.ultimateotp.util.AppLanguage
@@ -91,7 +94,12 @@ class SettingsViewModel
         @ApplicationContext private val context: Context,
         private val transfer: VaultTransfer,
         private val appSettings: AppSettings,
+        private val sync: SyncController,
     ) : ViewModel() {
+        val syncStatus: StateFlow<SyncStatus> = sync.status
+
+        fun syncNow() = sync.syncNow()
+
         val settings: StateFlow<Settings> = appSettings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
         val status = MutableStateFlow<TransferStatus?>(null)
         private var pendingImport: Uri? = null
@@ -188,6 +196,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onSync: () -> Unit,
     onSessions: () -> Unit,
+    onRecoveryKey: () -> Unit,
     onTrash: () -> Unit,
     onAccount: () -> Unit,
     onAutofillAssociations: () -> Unit,
@@ -196,6 +205,7 @@ fun SettingsScreen(
 ) {
     val settings by model.settings.collectAsState()
     val status by model.status.collectAsState()
+    val syncStatus by model.syncStatus.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var language by remember { mutableStateOf(AppLanguage.current(context)) }
     var exportPassword by remember { mutableStateOf<String?>(null) }
@@ -226,6 +236,8 @@ fun SettingsScreen(
             SettingsActions(
                 onBack = onBack,
                 onSync = onSync,
+                onSyncNow = { model.syncNow() },
+                onRecoveryKey = onRecoveryKey,
                 onSessions = onSessions,
                 onLockTimeout = { model.setLockTimeout(it) },
                 onClipboardClear = { model.setClipboardClear(it) },
@@ -262,6 +274,8 @@ fun SettingsScreen(
                 onClearLog = features::clearLog,
             ),
         autofillEnabled = features.autofillEnabled(),
+        sync = syncStatus.indicator(),
+        server = syncStatus.account?.serverUrl,
     )
     if (askExportPassword) {
         PasswordDialog(

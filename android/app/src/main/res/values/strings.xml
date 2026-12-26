@@ -192,7 +192,6 @@
     <string name="sync_state_problem">Sync problem, open for details</string>
     <string name="empty_title">No accounts yet</string>
     <string name="empty_body">Scan the QR code a website shows when you turn on two-factor authentication, or bring your codes from another app.</string>
-    <string name="empty_add">Add your first account</string>
     <string name="empty_import">Import from another app</string>
     <string name="no_results_title">Nothing found</string>
     <string name="no_results_body">Try another search, or clear the tag filter.</string>
@@ -203,11 +202,8 @@
 
     <!-- Add -->
     <string name="add_scan_title">Scan a QR code</string>
-    <string name="add_scan_body">Use the camera or an image</string>
     <string name="add_manual_title">Enter a key manually</string>
-    <string name="add_manual_body">Type the secret key the service shows</string>
     <string name="add_import_title">Import</string>
-    <string name="add_import_body">From a file, or paste otpauth links</string>
     <string name="tab_import">Import</string>
     <string name="scan_hint">Point the camera at the QR code. Nothing is recorded.</string>
     <string name="issuer_preview">Service name</string>
@@ -225,10 +221,8 @@
     <string name="pin_on_top_body">Pinned accounts are listed first</string>
 
     <!-- Onboarding and lock -->
-    <string name="value_offline_title">Offline first</string>
-    <string name="value_offline_body">Codes live encrypted on this phone and never need a network.</string>
-    <string name="value_sync_title">End-to-end encrypted sync</string>
-    <string name="value_sync_body">Your devices share one vault; the server only sees ciphertext.</string>
+    <string name="value_sync_title">Encrypted on your phone</string>
+    <string name="value_sync_body">The server cannot open anything.</string>
     <string name="value_server_title">Your own server</string>
     <string name="value_server_body">Self-hosted. No third-party account, no tracking.</string>
     <string name="locked_body">Unlock with your fingerprint, face or screen lock to see your codes.</string>
@@ -262,7 +256,7 @@
     <string name="language_en" translatable="false">English</string>
     <string name="language_es" translatable="false">Español</string>
     <string name="theme_title">Theme</string>
-    <string name="theme_system">System default</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="amoled_title">True black</string>
@@ -322,4 +316,12 @@
     <string name="login_words_body">The password signed you in. The words open your codes on this device; they are never sent to the server.</string>
     <string name="wrong_words">These are not the words of this account, or one is mistyped.</string>
     <string name="open_my_codes">Open my codes</string>
+    <string name="codes_title">Codes</string>
+    <string name="close_menu">Close</string>
+    <string name="menu_detail">Show large</string>
+    <string name="copied_clears">Copied · cleared in %1$s</string>
+    <string name="words_count">Words: %1$d of %2$d</string>
+    <string name="paste">Paste</string>
+    <string name="recovery_words_new">Make 24 new words</string>
+    <string name="sync_card_local">Your codes stay on this phone</string>
 </resources>

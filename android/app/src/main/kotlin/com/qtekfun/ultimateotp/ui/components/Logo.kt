@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -23,9 +24,10 @@ import com.qtekfun.ultimateotp.R
 fun UotpLogo(
     modifier: Modifier = Modifier,
     size: Dp = 72.dp,
+    shape: Shape = RoundedCornerShape(size * 0.27f),
 ) {
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.27f)).background(Color(0xFF131A16)),
+        modifier.size(size).clip(shape).background(Color(0xFF131A16)),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(size * 0.62f))

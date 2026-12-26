@@ -18,9 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -83,7 +84,8 @@ fun FlowScaffold(
     }
 }
 
-/** A thin progress bar and the step counter, for [step] counted from 1. */
+/** A wavy progress bar and the step counter, for [step] counted from 1. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StepProgress(
     step: Int,
@@ -92,12 +94,11 @@ fun StepProgress(
     val progress by animateFloatAsState(step.toFloat() / steps, label = "step progress")
     val text = stringResource(R.string.step_of, step, steps)
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.Gutter), verticalArrangement = Arrangement.spacedBy(Space.Xs)) {
-        LinearProgressIndicator(
+        LinearWavyProgressIndicator(
             progress = { progress },
             modifier = Modifier.fillMaxWidth(),
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            gapSize = 0.dp,
-            drawStopIndicator = {},
+            waveSpeed = 0.dp,
         )
         Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

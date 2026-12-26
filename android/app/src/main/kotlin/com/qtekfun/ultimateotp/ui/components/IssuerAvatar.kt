@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material3.Icon
@@ -29,14 +28,14 @@ import androidx.compose.ui.unit.dp
 import com.qtekfun.ultimateotp.ui.icons.IssuerIcons
 import com.qtekfun.ultimateotp.ui.icons.IssuerVisual
 
-private const val TILE_RADIUS = 0.3f
-private const val GLYPH_SHARE = 0.54f
+private const val GLYPH_SHARE = 0.5f
 private const val LETTER_SHARE = 0.46f
 private const val LIGHT_BRAND = 0.55f
 private const val DARK_BRAND = 0.04f
 
 /**
- * The logo of an account's issuer: a bundled brand mark on the brand colour, or a coloured letter.
+ * The logo of an account's issuer: a bundled brand mark on the brand colour, or a coloured letter,
+ * on a shape that is always the same for the same issuer.
  * Decorative (the card carries the name), so it has no content description.
  */
 @Composable
@@ -48,7 +47,7 @@ fun IssuerAvatar(
     size: Dp = 48.dp,
 ) {
     val visual = remember(issuer, label, iconKey) { IssuerIcons.visualFor(issuer, label, iconKey) }
-    val shape = RoundedCornerShape(size * TILE_RADIUS)
+    val shape = avatarShape(issuer.ifBlank { label })
     if (issuer.isBlank() && label.isBlank() && iconKey == null) {
         // Nothing typed yet: a neutral tile with a key, not a letter on a random colour.
         Box(

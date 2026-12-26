@@ -24,7 +24,7 @@ class OfflineJourneyTest {
         app.assertAlive("first-run screen")
         app.tap("Use without a server")
 
-        app.waitFor("UltimateOTP")
+        app.waitFor("Codes")
         app.assertAlive("empty codes screen")
         assertTrue(app.has("No accounts yet"))
 

@@ -190,6 +190,7 @@ private fun Unlocked(
                 onBack = { nav.popBackStack() },
                 onSync = { nav.navigate("sync?link=") },
                 onSessions = { nav.navigate("sessions") },
+                onRecoveryKey = { nav.navigate("sync?link=&recovery=true") },
                 onTrash = { nav.navigate("trash") },
                 onAccount = { nav.navigate("account") },
                 onAutofillAssociations = { nav.navigate("autofill-associations") },
@@ -200,12 +201,16 @@ private fun Unlocked(
         composable("autofill-associations") { AutofillAssociationsScreen(onBack = { nav.popBackStack() }) }
         composable("sessions") { SessionsScreen(onBack = { nav.popBackStack() }) }
         composable(
-            "sync?link={link}",
+            "sync?link={link}&recovery={recovery}",
             arguments =
                 listOf(
                     navArgument("link") {
                         type = NavType.StringType
                         defaultValue = ""
+                    },
+                    navArgument("recovery") {
+                        type = NavType.BoolType
+                        defaultValue = false
                     },
                 ),
         ) {
@@ -215,6 +220,7 @@ private fun Unlocked(
                 onLogin = { nav.navigate("login") },
                 onSignup = { nav.navigate("signup") },
                 onSessions = { nav.navigate("sessions") },
+                openRecovery = it.arguments?.getBoolean("recovery") == true,
             )
         }
         composable("login") { LoginScreen(defaultServer = "", label = deviceLabel(), onBack = { nav.popBackStack() }) }

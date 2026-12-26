@@ -194,7 +194,6 @@
     <string name="sync_state_problem">Problema de sincronización, abre para ver los detalles</string>
     <string name="empty_title">Aún no hay cuentas</string>
     <string name="empty_body">Escanea el código QR que muestra un sitio web al activar la verificación en dos pasos, o trae tus códigos desde otra app.</string>
-    <string name="empty_add">Añade tu primera cuenta</string>
     <string name="empty_import">Importar desde otra app</string>
     <string name="no_results_title">No se ha encontrado nada</string>
     <string name="no_results_body">Prueba con otra búsqueda o quita el filtro de etiquetas.</string>
@@ -205,11 +204,8 @@
 
     <!-- Add -->
     <string name="add_scan_title">Escanear un código QR</string>
-    <string name="add_scan_body">Con la cámara o una imagen</string>
     <string name="add_manual_title">Introducir una clave a mano</string>
-    <string name="add_manual_body">Escribe la clave secreta que muestra el servicio</string>
     <string name="add_import_title">Importar</string>
-    <string name="add_import_body">Desde un archivo, o pega enlaces otpauth</string>
     <string name="tab_import">Importar</string>
     <string name="scan_hint">Apunta la cámara al código QR. No se graba nada.</string>
     <string name="issuer_preview">Nombre del servicio</string>
@@ -228,10 +224,8 @@
     <string name="pin_on_top_body">Las cuentas fijadas aparecen primero</string>
 
     <!-- Onboarding and lock -->
-    <string name="value_offline_title">Primero sin conexión</string>
-    <string name="value_offline_body">Los códigos viven cifrados en este teléfono y no necesitan red.</string>
-    <string name="value_sync_title">Sincronización cifrada de extremo a extremo</string>
-    <string name="value_sync_body">Tus dispositivos comparten una bóveda; el servidor solo ve texto cifrado.</string>
+    <string name="value_sync_title">Cifrado en el teléfono</string>
+    <string name="value_sync_body">El servidor no puede abrir nada.</string>
     <string name="value_server_title">Tu propio servidor</string>
     <string name="value_server_body">Autoalojado. Sin cuentas de terceros ni seguimiento.</string>
     <string name="locked_body">Desbloquea con tu huella, tu rostro o el bloqueo de pantalla para ver tus códigos.</string>
@@ -264,7 +258,7 @@
     <string name="language_title">Idioma</string>
     <string name="language_system">Predeterminado del sistema</string>
     <string name="theme_title">Tema</string>
-    <string name="theme_system">Predeterminado del sistema</string>
+    <string name="theme_system">Sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="amoled_title">Negro puro</string>
@@ -326,4 +320,12 @@
     <string name="login_words_body">La contraseña ha iniciado la sesión. Las palabras abren tus códigos en este dispositivo; nunca se envían al servidor.</string>
     <string name="wrong_words">Estas no son las palabras de esta cuenta, o hay alguna mal escrita.</string>
     <string name="open_my_codes">Abrir mis códigos</string>
+    <string name="codes_title">Códigos</string>
+    <string name="close_menu">Cerrar</string>
+    <string name="menu_detail">Ver en grande</string>
+    <string name="copied_clears">Copiado · se borra en %1$s</string>
+    <string name="words_count">Palabras: %1$d de %2$d</string>
+    <string name="paste">Pegar</string>
+    <string name="recovery_words_new">Crear 24 palabras nuevas</string>
+    <string name="sync_card_local">Tus códigos se quedan en este teléfono</string>
 </resources>

@@ -49,7 +49,7 @@ class LoginJourneyTest {
         app.waitFor("Signed in. This device now syncs with your account.", AppDriver.DERIVE_MS)
         app.assertAlive("after Open my codes")
         app.tap("OK")
-        app.waitFor("UltimateOTP")
+        app.waitFor("Codes")
         assertTrue("the account is not empty, the codes screen has loaded", !app.has("Sign in"))
         app.assertAlive("codes screen")
     }

@@ -78,7 +78,7 @@ class SignUpJourneyTest {
         app.assertAlive("after Create my account")
 
         app.tap("OK")
-        app.waitFor("UltimateOTP")
+        app.waitFor("Codes")
         app.assertAlive("codes screen")
     }
 }
