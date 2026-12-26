@@ -14,7 +14,9 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
-Server API contract **2.0.0**, crypto format **2**. An account made with 0.3.0 or earlier does not work with this
+## [0.4.0] - 2026-12-26
+
+Android `versionCode` 7. Tag `v0.4.0`. Server API contract **2.0.0**, crypto format **2**. An account made with 0.3.0 or earlier does not work with this
 version: create it again from a phone that has the entries (they stay on the phone). The server upgrade
 runs migration `0003`.
 
@@ -175,7 +177,8 @@ Android `versionCode` 1. Tag `v0.1.0`. First tagged version; API contract 1.1.0,
   `docs/crypto-vectors/`), checked by both the Android and the server tests.
 - GPL-3.0-or-later license; release workflow that builds and signs the APK from a `v*` tag.
 
-[Unreleased]: https://github.com/qtekfun/UltimateOTP/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/qtekfun/UltimateOTP/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.1.2...v0.2.0

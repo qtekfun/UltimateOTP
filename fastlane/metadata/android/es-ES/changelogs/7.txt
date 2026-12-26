@@ -1,0 +1,5 @@
+Cifrado más fuerte, preparado para ordenadores cuánticos. El servidor solo guarda datos que no puede abrir.
+
+La contraseña solo inicia sesión. En un teléfono nuevo, tus códigos se abren con un QR desde otro dispositivo o con tus 24 palabras. Si pierdes todos los dispositivos y las palabras, pierdes los códigos.
+
+Hay que crear de nuevo las cuentas anteriores. Los códigos del teléfono se conservan.

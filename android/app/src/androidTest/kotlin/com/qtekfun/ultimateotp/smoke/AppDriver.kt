@@ -79,7 +79,11 @@ class AppDriver {
         swipes: Int = MAX_SWIPES,
     ): UiObject2 {
         repeat(swipes) {
-            device.findObject(By.text(text))?.let { return it }
+            if (has(text)) {
+                // The list may still be moving: a tap at the old place would hit something else.
+                Thread.sleep(SETTLE_MS)
+                device.findObject(By.text(text))?.let { return it }
+            }
             val w = device.displayWidth
             val h = device.displayHeight
             device.swipe(w / 2, h * 3 / 4, w / 2, h / 4, SWIPE_STEPS)
@@ -165,6 +169,7 @@ class AppDriver {
         const val DERIVE_MS = 180_000L
         private const val MAX_SWIPES = 6
         private const val SWIPE_STEPS = 20
+        private const val SETTLE_MS = 1_000L
         private const val MILLIS = 1000L
     }
 }
