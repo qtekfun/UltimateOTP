@@ -14,6 +14,11 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+### Security
+
+- Guava 33.7.2 in the app, and newer versions of the build tools and of the libraries they bring: no known
+  vulnerability is left in either. AGP 9.5.3, Gradle 9.9.4, ktlint-gradle 15.0.1, Roborazzi 1.82.0.
+
 ## [0.7.0] - 2026-12-26
 
 Android `versionCode` 10. Tag `v0.7.0`. Server and API contract 2.1.0 (migration 0004). Changing the vault key needs this
