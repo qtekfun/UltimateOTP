@@ -88,7 +88,7 @@ def test_responses_validate(server: Server, lan: TestClient, bootstrapped: Boots
     c = Device(lan)
     joined = c.post(
         f"/otp/v1/pairings/{pairing['pairing_id']}/join",
-        {"ed25519_public_key": c.ed25519, "x25519_public_key": c.x25519, "label": "C"},
+        {"ed25519_public_key": c.ed25519, "kem_public_key": c.kem, "label": "C"},
         bearer=pairing["secret"],
     ).json()
     check(joined, "JoinResponse")
@@ -99,14 +99,14 @@ def test_responses_validate(server: Server, lan: TestClient, bootstrapped: Boots
         device=joined["device_id"],
     )
     check(result.json(), "PairingResult")
-    sealed = seal_for(c.x25519, vault.vault_key, bootstrapped.account_id, 1)
+    sealed = seal_for(c.kem, vault.vault_key, bootstrapped.account_id, 1)
     approved = a.post(
         f"/otp/v1/pairings/{pairing['pairing_id']}/approve",
         {
             "device_id": joined["device_id"],
             "device_signature": a.sign(
                 signing.device_message(
-                    bootstrapped.account_id, joined["device_id"], c.ed25519, c.x25519
+                    bootstrapped.account_id, joined["device_id"], c.ed25519, c.kem
                 )
             ),
             "sealed_vault_key": b64.encode(sealed),

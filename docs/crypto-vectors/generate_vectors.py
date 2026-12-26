@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Reference implementation of docs/crypto-format.md and generator of its test vectors.
 
-Uses PyNaCl (the reference libsodium) only, so the vectors come from a different binding than the
-Android client's. Run from this directory:
+Uses PyNaCl (the reference libsodium) and kyber-py (ML-KEM in plain Python), so the vectors come
+from other code than the Android client's. Run from this directory:
 
-    uv run --no-project --with pynacl==1.6.2 python generate_vectors.py > vectors.json
+    uv run --no-project --python 3.13 --with pynacl==1.6.2 --with kyber-py==1.2.0 \
+        python generate_vectors.py > vectors.json
 
-Everything that libsodium randomizes internally (secretstream headers, sealed-box ephemeral keys)
-differs on each run; those vectors are "decrypt-only": a conforming implementation must open them.
+Everything that libsodium randomizes internally (secretstream headers) differs on each run; those
+vectors are "decrypt-only": a conforming implementation must open them.
 Everything else is deterministic and must be reproduced byte for byte.
 """
 
@@ -20,9 +21,9 @@ import unicodedata
 import uuid
 
 import nacl.bindings as b
-import nacl.public
 import nacl.pwhash
 import nacl.signing
+from kyber_py.ml_kem import ML_KEM_768
 
 ALG_ARGON2ID13 = 2  # crypto_pwhash_ALG_ARGON2ID13
 
@@ -71,8 +72,8 @@ def kdf_params_block(ops: int, mem: int, salt: bytes) -> bytes:
     return bytes([ALG_ARGON2ID13]) + u32(ops) + u64(mem) + salt
 
 
-def wrap(kind: int, key: bytes, nonce: bytes, payload: bytes, epoch: int, params: bytes) -> bytes:
-    ad = b"UOTP-WRAP-v1" + bytes([kind]) + u32(epoch) + params
+def wrap(kind: int, key: bytes, nonce: bytes, payload: bytes, epoch: int) -> bytes:
+    ad = b"UOTP-WRAP-v1" + bytes([kind]) + u32(epoch)
     return bytes([1]) + nonce + aead(key, nonce, payload, ad)
 
 
@@ -85,10 +86,34 @@ def bip39_words(entropy: bytes, wordlist: list[str]) -> list[str]:
     return [wordlist[(total >> (11 * (n_words - 1 - i))) & 0x7FF] for i in range(n_words)]
 
 
-def sas_words(a_ed: bytes, b_ed: bytes, b_x: bytes, wordlist: list[str]) -> list[str]:
-    digest = generichash(b"UOTP-SAS-v1" + a_ed + b_ed + b_x)
+def sas_words(a_ed: bytes, b_ed: bytes, b_kem: bytes, wordlist: list[str]) -> list[str]:
+    digest = generichash(b"UOTP-SAS-v2" + a_ed + b_ed + b_kem)
     bits = int.from_bytes(digest[:9], "big") >> 6  # first 66 bits
     return [wordlist[(bits >> (11 * (5 - i))) & 0x7FF] for i in range(6)]
+
+
+XWING_LABEL = b"\\.//^\\"
+
+
+def xwing_expand(seed: bytes) -> tuple[bytes, bytes, bytes, bytes]:
+    """(ML-KEM public, ML-KEM secret, X25519 secret, X25519 public) of a 32-byte X-Wing seed."""
+    e = hashlib.shake_256(seed).digest(96)
+    pk_m, sk_m = ML_KEM_768.key_derive(e[:64])
+    return pk_m, sk_m, e[64:], b.crypto_scalarmult_base(e[64:])
+
+
+def xwing_public(seed: bytes) -> bytes:
+    pk_m, _, _, pk_x = xwing_expand(seed)
+    return pk_m + pk_x
+
+
+def xwing_encapsulate(public: bytes, eseed: bytes) -> tuple[bytes, bytes]:
+    """(shared secret, ciphertext) with the 64 bytes of randomness `eseed`."""
+    pk_m, pk_x = public[:1184], public[1184:]
+    ss_m, ct_m = ML_KEM_768._encaps_internal(pk_m, eseed[:32])
+    ct_x = b.crypto_scalarmult_base(eseed[32:])
+    ss_x = b.crypto_scalarmult(eseed[32:], pk_x)
+    return hashlib.sha3_256(ss_m + ss_x + ct_x + pk_x + XWING_LABEL).digest(), ct_m + ct_x
 
 
 def item_ad(account_id: str, item_id: bytes, item_version: int, epoch: int) -> bytes:
@@ -161,7 +186,7 @@ def main() -> None:
     account_id = "acc_AAECAwQFBgcICQoLDA0ODw"
     vk = bytes(range(0x40, 0x60))  # 32 bytes
     epoch = 1
-    vectors: dict = {"format": "uotp-crypto-vectors", "version": 2,
+    vectors: dict = {"format": "uotp-crypto-vectors", "version": 3,
                      "libsodium": "PyNaCl " + __import__("nacl").__version__}
 
     # 1. Password KDF (cheap parameters so tests stay fast; real ones are in crypto-format.md).
@@ -173,25 +198,20 @@ def main() -> None:
                           "kek_hex": h(pwhash(pw, salt, 2, 16 * 1024 * 1024))})
     vectors["password_kdf"] = kdf_cases
 
-    # 2. Key wraps (API: password_wrap = kind 1 || kind 3, password_kdf = params, recovery_wrap = kind 2).
+    # 2. Recovery wrap (API: recovery_wrap = kind 2, password_kdf = params for the login subkey).
     kek_pw = bytes.fromhex(kdf_cases[1]["kek_hex"])
     params = kdf_params_block(2, 16 * 1024 * 1024, salt)
     recovery_key = bytes(range(0xA0, 0xC0))
     kek_rk = kdf(recovery_key, 1, "uotprcvy")
-    n1, n2, n3 = (bytes([i]) * 24 for i in (0x11, 0x22, 0x33))
-    w1 = wrap(1, kek_pw, n1, vk, epoch, params)
-    w2 = wrap(2, kek_rk, n2, vk, epoch, b"")
-    w3 = wrap(3, kek_pw, n3, kek_rk, 0, params)
+    n2 = bytes([0x22]) * 24
+    w2 = wrap(2, kek_rk, n2, vk, epoch)
     vectors["wraps"] = {
-        "vk_hex": h(vk), "key_epoch": epoch, "kek_pw_hex": h(kek_pw),
-        "password_kdf_b64u": b64u(params),
-        "password_wrap": {"nonce_hex": h(n1), "wrap_hex": h(w1)},
+        "vk_hex": h(vk), "key_epoch": epoch,
+        "kek_pw_hex": h(kek_pw), "password_kdf_b64u": b64u(params),
         "recovery_key_hex": h(recovery_key),
         "recovery_words": bip39_words(recovery_key, wordlist),
         "kek_rk_hex": h(kek_rk),
         "recovery_wrap": {"nonce_hex": h(n2), "wrap_hex": h(w2), "api_b64u": b64u(w2)},
-        "recovery_kek_wrap": {"nonce_hex": h(n3), "wrap_hex": h(w3)},
-        "api_password_wrap_b64u": b64u(w1 + w3),
     }
 
     # 3. Item blob.
@@ -216,20 +236,18 @@ def main() -> None:
 
     # 4. Devices, signed statements of the contract, SAS.
     sign_a = nacl.signing.SigningKey(bytes([0x01]) * 32)
-    box_a = nacl.public.PrivateKey(bytes([0x02]) * 32)
     sign_b = nacl.signing.SigningKey(bytes([0x03]) * 32)
-    box_b = nacl.public.PrivateKey(bytes([0x04]) * 32)
-    a_ed, a_x = bytes(sign_a.verify_key), bytes(box_a.public_key)
-    b_ed, b_x = bytes(sign_b.verify_key), bytes(box_b.public_key)
+    a_ed, a_kem = bytes(sign_a.verify_key), xwing_public(bytes([0x02]) * 32)
+    b_ed, b_kem = bytes(sign_b.verify_key), xwing_public(bytes([0x04]) * 32)
     dev_a, dev_b = "dev_AAAAAAAAAAAAAAAAAAAAAA", "dev_BBBBBBBBBBBBBBBBBBBBBB"
-    cert_b = lines("UOTP-DEVICE-v1", account_id, dev_b, b64u(b_ed), b64u(b_x))
+    cert_b = lines("UOTP-DEVICE-v2", account_id, dev_b, b64u(b_ed), b64u(b_kem))
     vectors["devices"] = {
         "account_id": account_id,
         "a": {"device_id": dev_a, "sign_seed_hex": "01" * 32, "ed25519_b64u": b64u(a_ed),
-              "x25519_sk_hex": "02" * 32, "x25519_b64u": b64u(a_x)},
+              "kem_seed_hex": "02" * 32, "kem_b64u": b64u(a_kem)},
         "b": {"device_id": dev_b, "sign_seed_hex": "03" * 32, "ed25519_b64u": b64u(b_ed),
-              "x25519_sk_hex": "04" * 32, "x25519_b64u": b64u(b_x)},
-        "sas_words": sas_words(a_ed, b_ed, b_x, wordlist),
+              "kem_seed_hex": "04" * 32, "kem_b64u": b64u(b_kem)},
+        "sas_words": sas_words(a_ed, b_ed, b_kem, wordlist),
         "device_certificate_b": {"message": cert_b.decode(),
                                  "signature_by_a_b64u": b64u(sign_a.sign(cert_b).signature)},
     }
@@ -256,11 +274,13 @@ def main() -> None:
                                     "message": req.decode(),
                                     "signature_by_a_b64u": b64u(sign_a.sign(req).signature)}
 
-    # 5. Sealed vault key for b (decrypt-only) and the seal signature by a.
-    grant_plain = b"UOTP-GRANT-v1" + u32(epoch) + vk + account_id.encode()
-    sealed = nacl.public.SealedBox(box_b.public_key).encrypt(grant_plain)
+    # 5. Vault key sealed to b with X-Wing (fixed randomness) and the seal signature by a.
+    shared, xwing_ct = xwing_encapsulate(b_kem, bytes(range(64)))
+    seal_nonce = bytes([0x55]) * 24
+    seal_ad = b"UOTP-GRANT-v2" + u32(epoch) + hashlib.sha256(b_kem).digest() + account_id.encode()
+    sealed = bytes([2]) + xwing_ct + seal_nonce + aead(kdf(shared, 1, "uotpseal"), seal_nonce, vk, seal_ad)
     seal_msg = lines("UOTP-SEAL-v1", account_id, epoch, dev_b, sha256_b64u(sealed))
-    vectors["sealed_vault_key"] = {"plaintext_hex": h(grant_plain), "sealed_b64u": b64u(sealed),
+    vectors["sealed_vault_key"] = {"shared_secret_hex": h(shared), "ad_hex": h(seal_ad), "sealed_b64u": b64u(sealed),
                                    "message": seal_msg.decode(),
                                    "signature_by_a_b64u": b64u(sign_a.sign(seal_msg).signature)}
 

@@ -429,7 +429,6 @@ class AccountManager:
             "keys": {
                 "key_epoch": keys["key_epoch"],
                 "keys_revision": keys["keys_revision"],
-                "password_wrap": keys["password_wrap"],
                 "password_kdf": keys["password_kdf"],
                 "recovery_wrap": keys["recovery_wrap"],
             },

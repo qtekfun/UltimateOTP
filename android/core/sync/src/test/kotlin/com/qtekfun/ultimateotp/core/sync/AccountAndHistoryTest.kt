@@ -59,11 +59,13 @@ class AccountAndHistoryTest {
         clock: () -> Long = { 5_000L },
     ) = HistoryRecovery(d.store, d.engine, apiFor(), clock)
 
+    private lateinit var words: String
+
     private fun single(): Device =
         runBlocking {
             val a = device()
             a.store.add(otp("alice"))
-            a.engine.bootstrap(server.url, server.issueToken(), password, "Phone A")
+            words = a.engine.bootstrap(server.url, server.issueToken(), password, "Phone A").joinToString(" ")
             a.engine.sync()
             a
         }
@@ -73,7 +75,7 @@ class AccountAndHistoryTest {
         runBlocking {
             val a = single()
             val b = device()
-            b.engine.enrollWithPassword(server.url, server.issueToken(), password, "Phone B")
+            b.engine.enrollWithRecoveryKey(server.url, server.issueToken(), words, "Phone B")
             b.engine.sync()
             a.engine.trustDevice(b.store.account()!!.deviceId)
             a.engine.sync()
@@ -135,7 +137,7 @@ class AccountAndHistoryTest {
             assertThrows<IllegalStateException> { runBlocking { actions.deleteAccount(ReauthProof.Password(password)) } }
             actions.begin(AccountAction.EXPORT)
             assertThrows<IllegalStateException> { runBlocking { actions.deleteAccount(ReauthProof.Password(password)) } }
-            assertThrows<IllegalStateException> { runBlocking { actions.signOutOthers(password) } }
+            assertThrows<IllegalStateException> { runBlocking { actions.signOutOthers(words) } }
             assertEquals(0, server.requests("/otp/v1/account/delete"))
             assertEquals(0, server.requests("/otp/v1/devices/revoke-others"))
             actions.cancel()
@@ -180,16 +182,16 @@ class AccountAndHistoryTest {
         }
 
     @Test
-    fun `sign out everywhere else revokes and rotates, and checks the password first`(): Unit =
+    fun `sign out everywhere else revokes and rotates, and checks the words first`(): Unit =
         runBlocking {
             val (a, b) = pair()
             val actions = AccountActions(management(a))
             actions.begin(AccountAction.SIGN_OUT_OTHERS)
-            actions.signOutOthers(password = "wrong")
+            actions.signOutOthers("wrong words")
             assertEquals(AccountProblem.WrongPassword, (actions.state.value as AccountActionState.Confirming).problem)
             assertEquals(2, a.engine.devices().count { !it.revoked }) // nothing was revoked
 
-            actions.signOutOthers(password = password)
+            actions.signOutOthers(words)
             val done = assertInstanceOf(AccountActionState.Done::class.java, actions.state.value)
             assertEquals(AccountActionResult.SignedOutOthers(revoked = 1, rotated = true), done.result)
             assertEquals(1, a.engine.devices().count { !it.revoked })
@@ -198,7 +200,7 @@ class AccountAndHistoryTest {
         }
 
     @Test
-    fun `sign out everywhere else without a password still signs out and says rotation is pending`(): Unit =
+    fun `sign out everywhere else without the words still signs out and says rotation is pending`(): Unit =
         runBlocking {
             val (a, _) = pair()
             val actions = AccountActions(management(a))
@@ -321,7 +323,7 @@ class AccountAndHistoryTest {
             assertEquals(410, e.status)
             assertEquals("second", history.itemAt(2, item.id)!!.notes)
 
-            a.engine.rotate(password, null)
+            a.engine.rotate(words)
             assertEquals(listOf(3L), history.versions().map { it.version })
         }
 

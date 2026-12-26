@@ -16,6 +16,7 @@ import com.qtekfun.ultimateotp.core.sync.HeadRejectedException
 import com.qtekfun.ultimateotp.core.sync.JoinedPairing
 import com.qtekfun.ultimateotp.core.sync.PairLink
 import com.qtekfun.ultimateotp.core.sync.SyncResult
+import com.qtekfun.ultimateotp.core.sync.account.ReauthProof
 import com.qtekfun.ultimateotp.core.sync.api.ApiException
 import com.qtekfun.ultimateotp.core.sync.api.PairingDevice
 import com.qtekfun.ultimateotp.core.sync.api.SessionInfo
@@ -237,19 +238,6 @@ class SyncViewModel
             SyncStep.RecoveryWords(words)
         }
 
-        fun enrollWithPassword(
-            server: String,
-            token: String,
-            password: String,
-            label: String,
-        ) = run(SyncStep.Busy.Kind.DERIVING_KEY) {
-            val url = enrollmentUrl(server) ?: return@run SyncStep.Failed(refusal(server))
-            engine.enrollWithPassword(url, token.trim(), password, label)
-            useServer(server)
-            controller.syncNow()
-            SyncStep.Done(SyncStep.DoneKind.ENROLLED)
-        }
-
         fun enrollWithRecoveryKey(
             server: String,
             token: String,
@@ -365,15 +353,14 @@ class SyncViewModel
                 SyncStep.Idle
             }
 
-        fun rotate(
-            password: String?,
-            recoveryWords: String?,
-        ) = run(SyncStep.Busy.Kind.DERIVING_KEY) {
-            when (engine.rotate(password, recoveryWords)) {
-                is SyncResult.Synced -> SyncStep.Done(SyncStep.DoneKind.ROTATED)
-                else -> SyncStep.Failed(SyncStep.Reason.REJECTED_STATE)
+        /** Needs the 24 words: the new vault key is wrapped for them again. */
+        fun rotate(recoveryWords: String) =
+            run {
+                when (engine.rotate(recoveryWords)) {
+                    is SyncResult.Synced -> SyncStep.Done(SyncStep.DoneKind.ROTATED)
+                    else -> SyncStep.Failed(SyncStep.Reason.REJECTED_STATE)
+                }
             }
-        }
 
         /** Decision 12: re-seed a server restored from an old backup with this device's copy. */
         fun uploadLocalCopy() =
@@ -384,19 +371,25 @@ class SyncViewModel
                 }
             }
 
-        /** A new 24-word recovery key (the old words stop working); proof is the current password. */
-        fun newRecoveryKey(password: String) =
-            run(SyncStep.Busy.Kind.DERIVING_KEY) {
-                SyncStep.RecoveryWords(engine.newRecoveryKey(password))
+        /** Emails a code to the account's address, the proof when the password is forgotten. */
+        fun sendProofCode() =
+            viewModelScope.launch {
+                // With no answer the person simply gets no email and can ask again.
+                runCatching { engine.requestReauthCode() }
             }
 
-        /** New master password; proof is the current password or, after recovery, the 24 words. */
+        /** A new 24-word recovery key (the old words stop working). */
+        fun newRecoveryKey(proof: ReauthProof) =
+            run(SyncStep.Busy.Kind.DERIVING_KEY) {
+                SyncStep.RecoveryWords(engine.newRecoveryKey(proof))
+            }
+
+        /** New master password; [proof] is the current one or the emailed code. */
         fun changePassword(
             newPassword: String,
-            currentPassword: String?,
-            recoveryWords: String?,
+            proof: ReauthProof,
         ) = run(SyncStep.Busy.Kind.DERIVING_KEY) {
-            engine.changePassword(newPassword, currentPassword?.ifBlank { null }, recoveryWords?.ifBlank { null })
+            engine.changePassword(newPassword, proof)
             SyncStep.Done(SyncStep.DoneKind.PASSWORD_CHANGED)
         }
 

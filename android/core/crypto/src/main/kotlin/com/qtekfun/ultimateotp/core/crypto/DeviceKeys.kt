@@ -3,24 +3,22 @@
 
 package com.qtekfun.ultimateotp.core.crypto
 
-import com.ionspin.kotlin.crypto.box.Box
-import com.ionspin.kotlin.crypto.box.BoxCorruptedOrTamperedDataException
-import com.ionspin.kotlin.crypto.scalarmult.ScalarMultiplication
 import com.ionspin.kotlin.crypto.signature.InvalidSignatureException
 import com.ionspin.kotlin.crypto.signature.Signature
 
 /**
- * A device's two key pairs (crypto-format.md §5.1). The secret halves are wrapped by the Android
+ * A device's two key pairs (crypto-format.md §5.1): Ed25519 to sign and X-Wing (post-quantum hybrid) to
+ * receive the vault key. The secret halves are wrapped by the Android
  * Keystore at rest; this class only holds them in memory while needed.
  */
 class DeviceKeys(
     val ed25519Public: ByteArray,
     private val ed25519Secret: ByteArray,
-    val x25519Public: ByteArray,
-    private val x25519Secret: ByteArray,
+    val kemPublic: ByteArray,
+    private val kemSeed: ByteArray,
 ) {
     val ed25519PublicB64u: String get() = B64u.encode(ed25519Public)
-    val x25519PublicB64u: String get() = B64u.encode(x25519Public)
+    val kemPublicB64u: String get() = B64u.encode(kemPublic)
 
     fun sign(message: ByteArray): ByteArray {
         Sodium.init()
@@ -29,27 +27,19 @@ class DeviceKeys(
 
     fun signB64u(message: ByteArray): String = B64u.encode(sign(message))
 
-    /** Opens a `crypto_box_seal` addressed to this device. */
-    fun openSealed(sealed: ByteArray): ByteArray {
-        Sodium.init()
-        return try {
-            Box.sealOpen(sealed.asUByteArray(), x25519Public.asUByteArray(), x25519Secret.asUByteArray()).asByteArray()
-        } catch (e: BoxCorruptedOrTamperedDataException) {
-            throw CryptoException.AuthenticationFailed(cause = e)
-        }
-    }
+    /** The shared secret of an X-Wing [ciphertext] sent to this device; wrong ones only show in the AEAD made with it. */
+    internal fun decapsulate(ciphertext: ByteArray): ByteArray = XWing.decapsulate(kemSeed, ciphertext)
 
-    /** `ed25519_secret (64) || x25519_secret (32)`, for the Keystore wrap. Wipe after use. */
-    fun exportSecrets(): ByteArray = ed25519Secret + x25519Secret
+    /** `ed25519_secret (64) || xwing_seed (32)`, for the Keystore wrap. Wipe after use. */
+    fun exportSecrets(): ByteArray = ed25519Secret + kemSeed
 
     fun wipe() {
         ed25519Secret.wipe()
-        x25519Secret.wipe()
+        kemSeed.wipe()
     }
 
     companion object {
         const val ED_SECRET_BYTES = 64
-        const val X_SECRET_BYTES = 32
         const val PUBLIC_BYTES = 32
         const val SIGNATURE_BYTES = 64
         private const val ED_SEED_BYTES = 32
@@ -57,42 +47,36 @@ class DeviceKeys(
         fun generate(): DeviceKeys {
             Sodium.init()
             val sign = Signature.keypair()
-            val box = Box.keypair()
-            return DeviceKeys(
-                sign.publicKey.asByteArray(),
-                sign.secretKey.asByteArray(),
-                box.publicKey.asByteArray(),
-                box.secretKey.asByteArray(),
-            )
+            val seed = Sodium.random(XWing.SEED_BYTES)
+            return DeviceKeys(sign.publicKey.asByteArray(), sign.secretKey.asByteArray(), XWing.publicKey(seed), seed)
         }
 
         /** Rebuilds the keys from [exportSecrets] (public halves are derived). */
         fun fromSecrets(secrets: ByteArray): DeviceKeys {
-            if (secrets.size != ED_SECRET_BYTES + X_SECRET_BYTES) invalidFormat("bad device secrets")
+            if (secrets.size != ED_SECRET_BYTES + XWing.SEED_BYTES) invalidFormat("bad device secrets")
             val ed = secrets.copyOfRange(0, ED_SECRET_BYTES)
-            val x = secrets.copyOfRange(ED_SECRET_BYTES, secrets.size)
-            return fromParts(ed, x)
+            val seed = secrets.copyOfRange(ED_SECRET_BYTES, secrets.size)
+            return fromParts(ed, seed)
         }
 
-        /** For test vectors: Ed25519 from a 32-byte seed, X25519 from fixed secret bytes. */
+        /** For test vectors: Ed25519 from a 32-byte seed, X-Wing from a fixed 32-byte seed. */
         fun fromSeed(
             edSeed: ByteArray,
-            xSecret: ByteArray,
+            kemSeed: ByteArray,
         ): DeviceKeys {
             Sodium.init()
             require(edSeed.size == ED_SEED_BYTES) { "seed must be 32 bytes" }
             val sign = Signature.seedKeypair(edSeed.asUByteArray())
-            return fromParts(sign.secretKey.asByteArray(), xSecret.copyOf())
+            return fromParts(sign.secretKey.asByteArray(), kemSeed.copyOf())
         }
 
         private fun fromParts(
             edSecret: ByteArray,
-            xSecret: ByteArray,
+            kemSeed: ByteArray,
         ): DeviceKeys {
             Sodium.init()
             val edPublic = Signature.ed25519SkToPk(edSecret.asUByteArray()).asByteArray()
-            val xPublic = ScalarMultiplication.scalarMultiplicationBase(xSecret.asUByteArray()).asByteArray()
-            return DeviceKeys(edPublic, edSecret, xPublic, xSecret)
+            return DeviceKeys(edPublic, edSecret, XWing.publicKey(kemSeed), kemSeed)
         }
     }
 }

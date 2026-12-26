@@ -5,6 +5,7 @@ package com.qtekfun.ultimateotp.smoke
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,15 +56,22 @@ class SignUpJourneyTest {
         app.tap("Next")
         app.waitFor("Your recovery key", AppDriver.DERIVE_MS)
         app.assertAlive("after deriving the key (the second crash on the phone)")
-        val words = app.visibleText()
-        assertTrue("24 numbered words on screen: $words", Regex("""\b24\. \w+""").containsMatchIn(words))
+        val shown = app.visibleText()
+        val words =
+            Regex("""\b(\d{1,2})\. ([a-z]+)""")
+                .findAll(shown)
+                .associate { it.groupValues[1].toInt() to it.groupValues[2] }
+                .toSortedMap()
+        assertEquals("24 numbered words on screen: $shown", (1..AppDriver.WORDS).toList(), words.keys.toList())
+        app.recoveryWords = words.values.toList()
 
         // Confirm and create: sign-up request, device keys, first sync.
         app.scrollTo("Create my account")
         app.device.findObject(By.clazz("android.widget.CheckBox")).click()
         app.tapAfterScrolling("Create my account")
         app.waitFor(
-            "Account created. This phone now syncs with it; log in on other devices with your email and password.",
+            "Account created. This phone now syncs with it. To add another device, show it the QR code from here, " +
+                "or log in there with your password and the 24 words.",
             AppDriver.DERIVE_MS,
         )
         app.assertAlive("after Create my account")

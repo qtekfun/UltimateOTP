@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: UltimateOTP sync API
-  version: 1.3.0
+  version: 2.0.0
   license:
     name: GPL-3.0-or-later
     identifier: GPL-3.0-or-later
@@ -12,9 +12,20 @@ info:
     The `/otp/v1` API of the UltimateOTP server: a dumb, versioned store of end-to-end encrypted blobs
     with device-key authentication and live change notifications (docs/design.md §4, docs/decisions.md).
 
-    **Contract version 1.3.0.** Breaking changes get a new path prefix (`/otp/v2`); within `/otp/v1` fields
-    are only added, never renamed or removed, and clients must ignore unknown response fields, unknown
-    SSE event types and unknown values of `enrolled_via`.
+    **Contract version 2.0.0.** Breaking changes get a new path prefix; within one prefix fields are only
+    added, never renamed or removed, and clients must ignore unknown response fields, unknown SSE event
+    types and unknown values of `enrolled_via`. 2.0.0 is the one exception: it breaks 1.x and keeps `/otp/v1`,
+    because no 1.x server was in use when it was made.
+
+    Changes in 2.0.0 (owner decisions 25 and 26), breaking:
+    - **Post-quantum vault key delivery**: `x25519_public_key` becomes `kem_public_key` everywhere, an X-Wing
+      key (ML-KEM-768 with X25519, 1216 bytes); `sealed_vault_key` is 1193 bytes; the device certificate
+      is signed over `UOTP-DEVICE-v2`.
+    - **Strict mode always**: `password_wrap` is gone. The server is never given the vault key under the
+      password; the password only logs in (`password_kdf` and `srp`, which now go together). A new device
+      gets the vault key from another device (pairing) or from `recovery_wrap` with the 24 words.
+    - `PUT /account/keys` changes only what it carries and needs `reauth` (`403 reauth_required`).
+      `POST /vault/rotate` refuses a password record in `keys`.
 
     Changes in 1.1.0 (owner decisions 6-13, "as close to Ente Auth as possible"), all additive:
     password login from anywhere with an emailed code and SRP-6a (`/login/email-code`, `/srp/*`), optional
@@ -52,9 +63,9 @@ info:
     - **Binary values are base64url without padding** (RFC 4648 §5, alphabet `A-Z a-z 0-9 - _`, no `=`).
       The server never decodes the *meaning* of a blob: it only checks the encoding and the length. Every
       blob, wrap and KDF parameter set is opaque to the server; their formats live in
-      `docs/crypto-format.md` (owned by the Android work). Lengths checked (crypto-format v1 §12, `400
-      invalid_request` otherwise): `password_kdf` 29 bytes, `password_wrap` 73 or 146, `recovery_wrap` 73,
-      `sealed_vault_key` 123, item `blob` 45 + 256·k bytes with 1 <= k <= 240.
+      `docs/crypto-format.md` (owned by the Android work). Lengths checked (crypto-format v2 §12, `400
+      invalid_request` otherwise): `kem_public_key` 1216 bytes, `password_kdf` 29, `recovery_wrap` 73,
+      `sealed_vault_key` 1193, item `blob` 45 + 256·k bytes with 1 <= k <= 240.
     - Times: integers, Unix seconds (UTC).
     - Language: every route that may send an email honours `Accept-Language` (the first of `es`, `en` that the
       header allows, by quality; region subtags are ignored). `lang` in the body of `/login/email-code`
@@ -110,8 +121,8 @@ info:
     4. `POST /otp/v1/srp/session {email, srp_a, email_code}` -> `session_id`, `srp_b` (valid 5 minutes, single use).
     5. `POST /otp/v1/srp/verify {session_id, srp_m1, device}` with the proof-of-possession headers of a new device
        (`X-UOTP-Device: pending`) -> `srp_m2` (the client checks it: the server knew the verifier), the
-       registered device, the head and the key attributes (`password_wrap`, `password_kdf`, `recovery_wrap`). The
-       device then unwraps the vault key locally and signs every later request.
+       registered device, the head and the key attributes (`password_kdf`, `recovery_wrap`). The device
+       then opens `recovery_wrap` with the 24 words, locally, and signs every later request.
 
     SRP-6a parameters: the RFC 5054 4096-bit group (the RFC 3526 prime, g = 5), H = SHA-256, `PAD(x)` = big-endian
     left-padded to 512 bytes; `I` = the ASCII of `srp_user_id`, `s` = the salt bytes, `P` = the login subkey bytes.
@@ -124,7 +135,7 @@ info:
     `srp_a`, `srp_b` and `srp_verifier` travel as base64url of `PAD(value)` (512 bytes); `srp_m1`, `srp_m2` are 32
     bytes. The client creates the SRP record (`KeyBundle.srp`: a random UUID `srp_user_id`, a random salt of 16+
     bytes, the verifier) at bootstrap or sign-up and again on every password change; the server stores only
-    that. A key bundle without `password_wrap` removes the record (no password login).
+    that. An account made without a password has no record (no password login).
 
     Limits: per client address on every login route, per address and per destination on emails, and per
     account: after 5 consecutive wrong SRP proofs the account refuses `/srp/session` for 60 s, doubling with
@@ -418,12 +429,13 @@ paths:
     put:
       tags: [account]
       operationId: putAccountKeys
-      summary: Replace the password and recovery wraps (password change, new recovery key)
+      summary: Set a new password, a new recovery key, or both
       description: |
         Same key epoch only (a new vault key goes through `POST /otp/v1/vault/rotate`). Optimistic:
         `base_revision` must equal the current `keys_revision`, else `409 keys_revision_conflict`.
-        Omitting `password_wrap` and `password_kdf` removes the password path (the "paranoid" setting of
-        design §3.2): only device pairing and the recovery key remain.
+        What the body leaves out stays as it is. Needs a fresh proof in `reauth` (the emailed code or the SRP
+        proof of the current password), else `403 reauth_required`; only an account that can give neither (no
+        password, and no email or emails off) may leave it out.
       requestBody:
         required: true
         content:
@@ -437,6 +449,7 @@ paths:
               schema: {$ref: '#/components/schemas/AccountKeys'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
 
   /otp/v1/account/reauth/email-code:
@@ -649,7 +662,7 @@ paths:
         2. Device B scans it, generates its key pairs and calls `.../join` (LAN-only by default).
         3. A gets a `pairing` SSE event (or polls `GET /otp/v1/pairings/{pairing_id}`), shows the SAS derived
            from both public keys; the user compares it with B's screen.
-        4. A calls `.../approve` with B's device certificate and the vault key sealed to B's X25519 key, both
+        4. A calls `.../approve` with B's device certificate and the vault key sealed to B's X-Wing key, both
            signed by A. The server verifies both signatures and registers B.
         5. B polls `.../result` (every 2 s at most), checks that the approver key matches the QR fingerprint,
            verifies the signatures, opens the sealed vault key and is now a registered device.
@@ -826,7 +839,7 @@ paths:
         A commit that also moves to `new_key_epoch = key_epoch + 1` (design §3.6). In one transaction:
         - every item that is live after the commit must be in `upserts` (re-encrypted with the new key);
         - `device_keys` must hold exactly one sealed vault key for every active device, the caller included;
-        - `keys` replaces the password and recovery wraps for the new epoch;
+        - `keys` holds the recovery wrap for the new epoch, and no password record;
         - wraps of older epochs are deleted and `rotation_required` goes back to false.
       requestBody:
         required: true
@@ -1066,7 +1079,8 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     Forbidden:
-      description: '`enrollment_network_denied` (route restricted to the LAN), `signup_disabled` or `forbidden`.'
+      description: '`enrollment_network_denied` (route restricted to the LAN), `signup_disabled`, `reauth_required`
+        or `forbidden`.'
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
@@ -1118,10 +1132,10 @@ components:
       type: string
       description: 32-byte Ed25519 public key, base64url
       pattern: '^[A-Za-z0-9_-]{43}$'
-    X25519PublicKey:
+    KemPublicKey:
       type: string
-      description: 32-byte X25519 public key, base64url
-      pattern: '^[A-Za-z0-9_-]{43}$'
+      description: 1216-byte X-Wing public key (ML-KEM-768 then X25519), base64url
+      pattern: '^[A-Za-z0-9_-]{1622}$'
     Signature:
       type: string
       description: 64-byte Ed25519 signature, base64url
@@ -1181,27 +1195,25 @@ components:
     KeyBundle:
       type: object
       description: |
-        The account's wrapped vault key, uploaded by the client and opaque to the server. `password_wrap` and
-        `password_kdf` (Argon2id salt and limits) come together or not at all; `recovery_wrap` is required.
+        The vault key wrapped for the recovery key (`recovery_wrap`), opaque to the server, and the password
+        login record: `password_kdf` (Argon2id salt and limits) and `srp` come together or not at all.
       required: [recovery_wrap]
       additionalProperties: false
       properties:
-        password_wrap: {$ref: '#/components/schemas/WrapBlob'}
         password_kdf: {$ref: '#/components/schemas/WrapBlob'}
         recovery_wrap: {$ref: '#/components/schemas/WrapBlob'}
         srp:
           description: |
-            The SRP login record. Send it at bootstrap and with every password change; omitting it keeps the
-            stored one; a bundle without `password_wrap` deletes it.
+            The SRP login record. Send it at bootstrap or sign-up; a rotation must leave it out.
           $ref: '#/components/schemas/SrpSetup'
 
     EnrollRequest:
       type: object
-      required: [ed25519_public_key, x25519_public_key, label]
+      required: [ed25519_public_key, kem_public_key, label]
       additionalProperties: false
       properties:
         ed25519_public_key: {$ref: '#/components/schemas/Ed25519PublicKey'}
-        x25519_public_key: {$ref: '#/components/schemas/X25519PublicKey'}
+        kem_public_key: {$ref: '#/components/schemas/KemPublicKey'}
         label: {$ref: '#/components/schemas/Label'}
         keys: {$ref: '#/components/schemas/KeyBundle'}
         app_version: {$ref: '#/components/schemas/AppVersion'}
@@ -1310,11 +1322,11 @@ components:
 
     NewDevice:
       type: object
-      required: [ed25519_public_key, x25519_public_key, label]
+      required: [ed25519_public_key, kem_public_key, label]
       additionalProperties: false
       properties:
         ed25519_public_key: {$ref: '#/components/schemas/Ed25519PublicKey'}
-        x25519_public_key: {$ref: '#/components/schemas/X25519PublicKey'}
+        kem_public_key: {$ref: '#/components/schemas/KemPublicKey'}
         label: {$ref: '#/components/schemas/Label'}
         app_version: {$ref: '#/components/schemas/AppVersion'}
 
@@ -1333,7 +1345,6 @@ components:
       properties:
         key_epoch: {type: integer, minimum: 1}
         keys_revision: {type: integer, minimum: 1}
-        password_wrap: {oneOf: [{$ref: '#/components/schemas/WrapBlob'}, {type: 'null'}]}
         password_kdf: {oneOf: [{$ref: '#/components/schemas/WrapBlob'}, {type: 'null'}]}
         recovery_wrap: {$ref: '#/components/schemas/WrapBlob'}
 
@@ -1638,14 +1649,13 @@ components:
         account_id: {$ref: '#/components/schemas/AccountIdValue'}
         key_epoch: {type: integer, minimum: 1}
         keys_revision: {type: integer, minimum: 1}
-        password_wrap: {oneOf: [{$ref: '#/components/schemas/WrapBlob'}, {type: 'null'}]}
         password_kdf: {oneOf: [{$ref: '#/components/schemas/WrapBlob'}, {type: 'null'}]}
         recovery_wrap: {$ref: '#/components/schemas/WrapBlob'}
 
     SealedVaultKey:
       type: object
       description: |
-        The vault key sealed to a device's X25519 key (`crypto_box_seal`), signed by the device that sealed it:
+        The vault key sealed to a device's X-Wing key (docs/crypto-format.md §5.3), signed by the device that sealed it:
         `seal_signature = Ed25519(sealer, "UOTP-SEAL-v1\n<account_id>\n<key_epoch>\n<recipient device_id>\n"
         + base64url(SHA-256(sealed bytes)))`. The recipient verifies it against a device it trusts before
         opening the box (anyone can seal to a public key; only the signature says who did).
@@ -1663,7 +1673,6 @@ components:
         account_id: {$ref: '#/components/schemas/AccountIdValue'}
         key_epoch: {type: integer, minimum: 1}
         keys_revision: {type: integer, minimum: 1}
-        password_wrap: {oneOf: [{$ref: '#/components/schemas/WrapBlob'}, {type: 'null'}]}
         password_kdf: {oneOf: [{$ref: '#/components/schemas/WrapBlob'}, {type: 'null'}]}
         recovery_wrap: {$ref: '#/components/schemas/WrapBlob'}
         device_key:
@@ -1672,25 +1681,26 @@ components:
 
     PutKeysRequest:
       type: object
-      required: [base_revision, key_epoch, recovery_wrap]
+      description: At least one of `recovery_wrap` and `srp` (with `password_kdf`)
+      required: [base_revision, key_epoch]
       additionalProperties: false
       properties:
         base_revision: {type: integer, minimum: 1}
         key_epoch: {type: integer, minimum: 1, description: Must equal the current key epoch}
-        password_wrap: {$ref: '#/components/schemas/WrapBlob'}
         password_kdf: {$ref: '#/components/schemas/WrapBlob'}
         recovery_wrap: {$ref: '#/components/schemas/WrapBlob'}
         srp: {$ref: '#/components/schemas/SrpSetup'}
+        reauth: {$ref: '#/components/schemas/Reauth'}
 
     Device:
       type: object
-      required: [device_id, label, ed25519_public_key, x25519_public_key, enrolled_via, added_by,
+      required: [device_id, label, ed25519_public_key, kem_public_key, enrolled_via, added_by,
                  added_by_signature, created_at, last_seen_at, revoked_at]
       properties:
         device_id: {$ref: '#/components/schemas/DeviceIdValue'}
         label: {$ref: '#/components/schemas/Label'}
         ed25519_public_key: {$ref: '#/components/schemas/Ed25519PublicKey'}
-        x25519_public_key: {$ref: '#/components/schemas/X25519PublicKey'}
+        kem_public_key: {$ref: '#/components/schemas/KemPublicKey'}
         enrolled_via:
           type: string
           enum: [bootstrap, token, pairing, password, signup]
@@ -1701,7 +1711,7 @@ components:
         added_by_signature:
           description: |
             Device certificate from the approving device (pairing only):
-            `Ed25519(approver, "UOTP-DEVICE-v1\n<account_id>\n<device_id>\n<ed25519_public_key>\n<x25519_public_key>")`
+            `Ed25519(approver, "UOTP-DEVICE-v2\n<account_id>\n<device_id>\n<ed25519_public_key>\n<kem_public_key>")`
             with both keys in their base64url form.
           oneOf: [{$ref: '#/components/schemas/Signature'}, {type: 'null'}]
         created_at: {type: integer}
@@ -1728,12 +1738,12 @@ components:
 
     PairingDevice:
       type: object
-      required: [device_id, label, ed25519_public_key, x25519_public_key]
+      required: [device_id, label, ed25519_public_key, kem_public_key]
       properties:
         device_id: {$ref: '#/components/schemas/DeviceIdValue'}
         label: {$ref: '#/components/schemas/Label'}
         ed25519_public_key: {$ref: '#/components/schemas/Ed25519PublicKey'}
-        x25519_public_key: {$ref: '#/components/schemas/X25519PublicKey'}
+        kem_public_key: {$ref: '#/components/schemas/KemPublicKey'}
 
     Pairing:
       type: object
@@ -1752,11 +1762,11 @@ components:
 
     JoinRequest:
       type: object
-      required: [ed25519_public_key, x25519_public_key, label]
+      required: [ed25519_public_key, kem_public_key, label]
       additionalProperties: false
       properties:
         ed25519_public_key: {$ref: '#/components/schemas/Ed25519PublicKey'}
-        x25519_public_key: {$ref: '#/components/schemas/X25519PublicKey'}
+        kem_public_key: {$ref: '#/components/schemas/KemPublicKey'}
         label: {$ref: '#/components/schemas/Label'}
 
     JoinResponse:
@@ -1943,7 +1953,7 @@ components:
                  keys_revision_conflict, device_exists, pairing_state, version_conflict, key_epoch_conflict,
                  pairing_expired, body_too_large, rate_limited, internal_error, srp_failed,
                  invalid_email_code, account_locked, signup_disabled, email_taken, client_blocked,
-                 history_pruned, srp_unavailable]
+                 history_pruned, srp_unavailable, reauth_required]
         server_time: {type: integer, description: 'On `stale_request`: the server clock (Unix seconds)'}
         head:
           description: On `version_conflict` and `key_epoch_conflict`

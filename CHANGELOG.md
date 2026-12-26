@@ -14,6 +14,21 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+Server API contract **2.0.0**, crypto format **2**. An account made with 0.3.0 or earlier does not work with this
+version: create it again from a phone that has the entries (they stay on the phone). The server upgrade
+runs migration `0003`.
+
+### Security
+
+- **Post-quantum**: the vault key reaches each device with X-Wing (ML-KEM-768 and X25519 together), so a
+  copy of the server's data stays closed even to a future quantum computer.
+- **The password no longer opens anything on the server.** It only logs in. A new device gets the codes from
+  another device (QR code) or with the 24 recovery words. If you lose every device and the words, nobody can
+  recover the codes; the app says so when it shows them.
+- Changing the password or the recovery words needs a fresh proof checked by the server: the current password or a
+  code sent by email.
+- Changing the vault key checks the 24 words first; before, mistyped words were accepted.
+
 ## [0.3.0] - 2026-10-15
 
 Android `versionCode` 6. Tag `v0.3.0`. Server API contract **1.3.0** (server image `0.3.0`; the upgrade

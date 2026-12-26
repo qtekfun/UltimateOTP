@@ -31,6 +31,7 @@ dependencies {
     // JNA comes with the bindings (jar on the JVM, aar on Android); only its API is needed here,
     // to call crypto_pwhash with a byte password (see PasswordKdf).
     compileOnly(libs.jna)
+    implementation(libs.bouncycastle.provider)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.kotest.property)

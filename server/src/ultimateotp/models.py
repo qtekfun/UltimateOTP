@@ -16,7 +16,8 @@ BLOB_MAX_CHARS = 87382
 WRAP_MAX_CHARS = 5462
 
 Ed25519Key = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{43}$")]
-X25519Key = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{43}$")]
+# X-Wing public key: 1216 bytes.
+KemKey = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1622}$")]
 Signature = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{86}$")]
 DeviceId = Annotated[str, StringConstraints(pattern=r"^dev_[A-Za-z0-9_-]{22}$")]
 ItemId = Annotated[
@@ -69,15 +70,17 @@ class SrpSetup(_Body):
 
 
 class KeyBundle(_Body):
-    password_wrap: WrapBlob | None = None
-    password_kdf: WrapBlob | None = None
+    """The vault key under the recovery key, and the password login record. The server is never
+    given the vault key under the password (decision 26)."""
+
     recovery_wrap: WrapBlob
+    password_kdf: WrapBlob | None = None
     srp: SrpSetup | None = None
 
 
 class EnrollRequest(_Body):
     ed25519_public_key: Ed25519Key
-    x25519_public_key: X25519Key
+    kem_public_key: KemKey
     label: Label
     keys: KeyBundle | None = None
     app_version: AppVersion | None = None
@@ -87,7 +90,7 @@ class EnrollRequest(_Body):
 
 class NewDevice(_Body):
     ed25519_public_key: Ed25519Key
-    x25519_public_key: X25519Key
+    kem_public_key: KemKey
     label: Label
     app_version: AppVersion | None = None
 
@@ -123,18 +126,9 @@ class SignupRequest(_Body):
     lang: Lang | None = None
 
 
-class PutKeysRequest(_Body):
-    base_revision: int = Field(ge=1)
-    key_epoch: int = Field(ge=1)
-    password_wrap: WrapBlob | None = None
-    password_kdf: WrapBlob | None = None
-    recovery_wrap: WrapBlob
-    srp: SrpSetup | None = None
-
-
 class JoinRequest(_Body):
     ed25519_public_key: Ed25519Key
-    x25519_public_key: X25519Key
+    kem_public_key: KemKey
     label: Label
 
 
@@ -189,6 +183,17 @@ class Reauth(_Body):
 
     email_code: EmailCode | None = None
     srp: ReauthSrp | None = None
+
+
+class PutKeysRequest(_Body):
+    """A new recovery wrap, a new password record, or both. What is left out stays."""
+
+    base_revision: int = Field(ge=1)
+    key_epoch: int = Field(ge=1)
+    recovery_wrap: WrapBlob | None = None
+    password_kdf: WrapBlob | None = None
+    srp: SrpSetup | None = None
+    reauth: Reauth | None = None
 
 
 class ReauthSrpRequest(_Body):

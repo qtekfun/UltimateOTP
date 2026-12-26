@@ -114,6 +114,8 @@ internal fun Project.configureQuality(
         allow("MPL-2.0")
         // libsodium's ISC license, as published in the bindings' POM.
         allow("ISC")
+        // The Bouncy Castle licence is the MIT licence, published in its POM as a URL.
+        allowUrl("https://www.bouncycastle.org/licence.html")
     }
 
     tasks.withType<Test>().configureEach {

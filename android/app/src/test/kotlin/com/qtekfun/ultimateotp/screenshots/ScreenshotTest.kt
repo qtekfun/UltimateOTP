@@ -272,6 +272,7 @@ class ScreenshotTest(
             onVerify = { _, _ -> },
             onResend = {},
             onPassword = { _, _ -> },
+            onWords = { _, _ -> },
             onRestart = {},
         )
     }

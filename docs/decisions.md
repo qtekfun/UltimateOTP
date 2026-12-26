@@ -93,3 +93,16 @@ Contract 1.2.0. Implementation notes are in `docs/deploy.md` §6 to §10.
 - **Account management routes**: delete the account (fresh email code or SRP proof), change the
     email (code to the new address), sign out every other device, export everything.
 - **Prometheus metrics, a Grafana dashboard and alert rules** (`docs/monitoring/`).
+
+## Round 4 (2026-12-26): post-quantum and strict by default
+
+The owner took the project up again. There is no server running and no real data on one, so these change the format without a migration.
+
+25. **The server stores objects it cannot open, also against a future quantum computer.** The vault key goes to each device with
+    X-Wing (ML-KEM-768 and X25519 together) instead of X25519 alone. Items and wraps already use 256-bit symmetric keys and do not change.
+26. **Strict mode always; it replaces decision 2.** The server never holds the vault key under the password, so a copy of its database
+    gives nothing to guess passwords against that opens the vault. The password only logs in. A new device gets the vault key from
+    another device (QR) or from the 24 recovery words, and rotating the key asks for those words. Losing every device and the words
+    loses the vault, and the app must say so when it shows them.
+27. **Later:** post-quantum login and signatures. Breaking today's SRP or Ed25519 does not open what is stored.
+28. **The app moves to Material 3 Expressive**, with sketches for the owner first.

@@ -56,4 +56,5 @@
     <string name="account_no_account">This phone is not signed in to an account.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
+    <string name="account_others_words">Optional. Without them the devices are signed out, and changing the vault key stays pending.</string>
 </resources>

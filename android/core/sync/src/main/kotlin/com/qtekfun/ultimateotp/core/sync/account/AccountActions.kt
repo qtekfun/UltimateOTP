@@ -128,14 +128,11 @@ class AccountActions(
         }
     }
 
-    suspend fun signOutOthers(
-        password: String? = null,
-        recoveryWords: String? = null,
-    ) {
+    suspend fun signOutOthers(recoveryWords: String? = null) {
         val current = _state.value as? AccountActionState.Confirming ?: error("not confirmed")
         check(current.action == AccountAction.SIGN_OUT_OTHERS) { "not confirmed" }
         run(current, AccountAction.SIGN_OUT_OTHERS) {
-            val r = management.signOutOthers(password, recoveryWords)
+            val r = management.signOutOthers(recoveryWords)
             AccountActionState.Done(AccountActionResult.SignedOutOthers(r.revoked, r.rotated))
         }
     }

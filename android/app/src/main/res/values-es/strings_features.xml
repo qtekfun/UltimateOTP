@@ -56,4 +56,5 @@
     <string name="account_no_account">Este teléfono no ha iniciado sesión en una cuenta.</string>
     <string name="yes">Sí</string>
     <string name="no">No</string>
+    <string name="account_others_words">Opcional. Sin ellas se cierran las sesiones y el cambio de clave queda pendiente.</string>
 </resources>

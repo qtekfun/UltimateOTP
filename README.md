@@ -4,9 +4,14 @@ Self-hosted, end-to-end encrypted OTP authenticator: Android app + Python backen
 
 Like Ente Auth, the app starts with a choice: **Create account** (email, emailed code, password
 and a 24-word recovery key, on a server where the owner opened sign-up with
-`UOTP_SIGNUP=enabled`), **Log in** (email, code, password) or **Use without a server**. An
+`UOTP_SIGNUP=enabled`), **Log in** (email, code, password, recovery key) or **Use without a server**. An
 enrollment token from the server's CLI and QR pairing remain available as advanced options. See
 [docs/deploy.md](docs/deploy.md) §3 step 6 for setting up the first device.
+
+Entries are encrypted on the phone. The server stores objects it cannot open: neither its owner nor your
+password opens them, only your devices and the 24 words. The key reaches a new device with X-Wing
+(ML-KEM-768 and X25519), so that a copy taken today stays closed to a future quantum computer. The format
+is in [docs/crypto-format.md](docs/crypto-format.md). It has had no external audit.
 
 - Design: [docs/design.md](docs/design.md)
 - Owner decisions: [docs/decisions.md](docs/decisions.md)

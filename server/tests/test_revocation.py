@@ -74,7 +74,7 @@ def _rotation(
     device_keys = []
     for dev in devices:
         assert dev.device_id is not None
-        sealed = seal_for(dev.x25519, new_key, vault.account_id, 2)
+        sealed = seal_for(dev.kem, new_key, vault.account_id, 2)
         device_keys.append(
             {
                 "device_id": dev.device_id,
@@ -93,7 +93,7 @@ def _rotation(
         },
         "upserts": upserts,
         "deletes": [],
-        "keys": rotated.key_bundle(PASSWORD, secrets.token_bytes(32)),
+        "keys": rotated.key_bundle(PASSWORD, secrets.token_bytes(32), with_srp=False),
         "device_keys": device_keys,
     }
 
@@ -119,7 +119,7 @@ def test_rotation_after_revocation(
     keys_b = b.get("/otp/v1/account/keys").json()
     assert keys_b["key_epoch"] == 2
     sealed = b64.decode(keys_b["device_key"]["sealed_vault_key"])
-    assert open_grant(b.box_key, sealed, vault.account_id, 2) == new_key
+    assert open_grant(b.kem_key, sealed, vault.account_id, 2) == new_key
     items = b.get("/otp/v1/vault?since=0").json()["items"]
     fresh = Vault(account_id=vault.account_id, vault_key=new_key, key_epoch=2)
     assert all(
@@ -173,3 +173,14 @@ def test_rotation_epoch_must_be_next(bootstrapped: Bootstrapped) -> None:
     payload = _rotation(bootstrapped, [a], vault, secrets.token_bytes(32))
     payload["new_key_epoch"] = 3
     assert a.post("/otp/v1/vault/rotate", payload).json()["code"] == "key_epoch_conflict"
+
+
+def test_a_rotation_cannot_change_the_password(bootstrapped: Bootstrapped) -> None:
+    """The proof of `PUT /account/keys` cannot be skipped by rotating."""
+    a, vault = bootstrapped.device, bootstrapped.vault
+    a.commit(vault, {new_item_id(): ITEM})
+    payload = _rotation(bootstrapped, [a], vault, secrets.token_bytes(32))
+    payload["keys"] = vault.key_bundle("stolen", secrets.token_bytes(32))
+    response = a.post("/otp/v1/vault/rotate", payload)
+    assert response.status_code == 400
+    assert "password" in response.json()["detail"]

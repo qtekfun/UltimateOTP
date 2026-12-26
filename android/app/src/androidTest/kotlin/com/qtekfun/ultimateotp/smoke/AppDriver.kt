@@ -35,6 +35,17 @@ class AppDriver {
     val email: String = InstrumentationRegistry.getArguments().getString("email") ?: "smoke@example.org"
     val password: String = InstrumentationRegistry.getArguments().getString("password") ?: "correct horse battery staple"
 
+    /**
+     * The 24 words the sign-up journey was shown, for the login journey that runs after the app was
+     * uninstalled. A global setting of the emulator is the one place a test can write that outlives
+     * both APKs. They open a throwaway account on a throwaway server.
+     */
+    var recoveryWords: List<String>
+        get() = device.executeShellCommand("settings get global $WORDS_SETTING").trim().split(",")
+        set(words) {
+            device.executeShellCommand("settings put global $WORDS_SETTING ${words.joinToString(",")}")
+        }
+
     fun launch() {
         device.pressHome()
         val intent =
@@ -121,6 +132,8 @@ class AppDriver {
     fun abis(): String = "${Build.SUPPORTED_ABIS.joinToString()} (api ${Build.VERSION.SDK_INT})"
 
     companion object {
+        const val WORDS = 24
+        private const val WORDS_SETTING = "uotp_smoke_words"
         const val LAUNCH_MS = 30_000L
         const val STEP_MS = 15_000L
         const val SHORT_MS = 3_000L

@@ -104,7 +104,7 @@ class AccountViewModel
 
         fun confirmEmail(code: String) = viewModelScope.launch { actions.confirmEmailChange(code) }
 
-        fun signOutOthers(password: String) = viewModelScope.launch { actions.signOutOthers(password.ifBlank { null }) }
+        fun signOutOthers(words: String) = viewModelScope.launch { actions.signOutOthers(words.ifBlank { null }) }
 
         fun export() = viewModelScope.launch { actions.export() }
 
@@ -269,10 +269,20 @@ private fun ProofInput(
         )
         return
     }
-    PasswordField(secret, onSecret, stringResource(R.string.account_password), Modifier.fillMaxWidth())
-    if (action == AccountAction.DELETE_ACCOUNT || action == AccountAction.CHANGE_EMAIL) {
-        TextButton(onClick = model::sendCode) { Text(stringResource(R.string.account_send_code)) }
+    if (action == AccountAction.SIGN_OUT_OTHERS) {
+        // The new vault key is wrapped for the words again; without them the key change waits.
+        OutlinedTextField(
+            secret,
+            onSecret,
+            label = { Text(stringResource(R.string.recovery_words)) },
+            supportingText = { Text(stringResource(R.string.account_others_words)) },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
     }
+    PasswordField(secret, onSecret, stringResource(R.string.account_password), Modifier.fillMaxWidth())
+    TextButton(onClick = model::sendCode) { Text(stringResource(R.string.account_send_code)) }
 }
 
 @Composable

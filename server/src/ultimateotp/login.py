@@ -332,8 +332,8 @@ class Login:
         if self.settings.signup != "enabled":
             raise ApiError(403, "signup_disabled", "accounts are created with the admin CLI")
         self.service.check_window(req)  # before the emailed code is consumed
-        if body.keys.srp is None or body.keys.password_wrap is None:
-            raise ApiError(400, "keys_required", "sign-up needs the password wraps and SRP")
+        if body.keys.srp is None:
+            raise ApiError(400, "keys_required", "sign-up needs a password (password_kdf and srp)")
         if self.settings.email_enabled:
             self.require_code(body.email, body.email_code)
         account_id = ids.new_account_id()

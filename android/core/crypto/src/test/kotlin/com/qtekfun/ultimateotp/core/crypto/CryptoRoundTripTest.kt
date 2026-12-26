@@ -6,7 +6,6 @@ package com.qtekfun.ultimateotp.core.crypto
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -46,28 +45,33 @@ class CryptoRoundTripTest {
     }
 
     @Test
-    fun `paranoid bundle has no password path`() {
+    fun `the recovery wrap opens with its words and epoch only`() {
         val vk = Sodium.random(32)
         val rk = RecoveryKey.generate()
-        val bundle = VaultKeyWraps.bundle(vk, 1, VaultKeyWraps.recoveryKek(rk), null, null)
-        assertNull(bundle.passwordWrap)
-        assertArrayEquals(vk, VaultKeyWraps.openWithRecoveryKey(rk, bundle.recoveryWrap, 1))
+        val wrap = VaultKeyWraps.forRecovery(vk, 3, rk)
+        val typed = RecoveryKey.fromWords(RecoveryKey.toWords(rk).joinToString(", ").uppercase())
+        assertArrayEquals(rk, typed)
+        assertArrayEquals(vk, VaultKeyWraps.openWithRecoveryKey(typed, wrap, 3))
+        assertEquals(24, RecoveryKey.toWords(rk).size)
+        assertThrows<CryptoException.AuthenticationFailed> { VaultKeyWraps.openWithRecoveryKey(rk, wrap, 4) }
+        assertThrows<CryptoException.AuthenticationFailed> { VaultKeyWraps.openWithRecoveryKey(RecoveryKey.generate(), wrap, 3) }
     }
 
     @Test
-    fun `full bundle opens with the password`() {
+    fun `a sealed vault key that was altered or cut does not open`() {
         val vk = Sodium.random(32)
-        val rk = RecoveryKey.generate()
-        val (params, kek) = PasswordKdf.deriveNew("hunter2", cheap)
-        val bundle = VaultKeyWraps.bundle(vk, 3, VaultKeyWraps.recoveryKek(rk), kek, params)
-        val opened = VaultKeyWraps.openWithPassword("hunter2", bundle.passwordWrap!!, bundle.passwordKdf!!, 3)
-        assertArrayEquals(vk, opened.vaultKey)
-        assertArrayEquals(VaultKeyWraps.recoveryKek(rk), opened.recoveryKek)
-        assertThrows<CryptoException.AuthenticationFailed> {
-            VaultKeyWraps.openWithPassword("hunter3", bundle.passwordWrap, bundle.passwordKdf, 3)
+        val keys = DeviceKeys.generate()
+        val sealed = SealedVaultKey.seal(vk, 1, "acc_x", keys.kemPublic)
+        assertArrayEquals(vk, SealedVaultKey.open(keys, sealed, 1, "acc_x"))
+        // One bit in the ML-KEM part, in the X25519 part, in the nonce and in the tag.
+        for (at in listOf(1, 1 + 1088, 1 + XWing.CIPHERTEXT_BYTES, sealed.size - 1)) {
+            val bad = sealed.copyOf().also { it[at] = (it[at].toInt() xor 1).toByte() }
+            assertThrows<CryptoException>("byte $at") { SealedVaultKey.open(keys, bad, 1, "acc_x") }
         }
-        assertEquals(24, RecoveryKey.toWords(rk).size)
-        assertArrayEquals(rk, RecoveryKey.fromWords(RecoveryKey.toWords(rk).joinToString(", ").uppercase()))
+        assertThrows<CryptoException.InvalidFormat> { SealedVaultKey.open(keys, sealed.copyOf(sealed.size - 1), 1, "acc_x") }
+        val old = sealed.copyOf().also { it[0] = 1 }
+        assertThrows<CryptoException.InvalidFormat> { SealedVaultKey.open(keys, old, 1, "acc_x") }
+        assertThrows<CryptoException.AuthenticationFailed> { SealedVaultKey.open(keys, sealed, 1, "acc_y") }
     }
 
     @Test
@@ -75,7 +79,7 @@ class CryptoRoundTripTest {
         val keys = DeviceKeys.generate()
         val again = DeviceKeys.fromSecrets(keys.exportSecrets())
         assertArrayEquals(keys.ed25519Public, again.ed25519Public)
-        assertArrayEquals(keys.x25519Public, again.x25519Public)
+        assertArrayEquals(keys.kemPublic, again.kemPublic)
         val sig = again.sign("m".toByteArray())
         assertTrue(Ed25519.verify(keys.ed25519Public, "m".toByteArray(), sig))
         assertFalse(Ed25519.verify(keys.ed25519Public, "n".toByteArray(), sig))
