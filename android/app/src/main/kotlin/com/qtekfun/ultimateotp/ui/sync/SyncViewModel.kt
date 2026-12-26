@@ -26,6 +26,7 @@ import com.qtekfun.ultimateotp.sync.SyncController
 import com.qtekfun.ultimateotp.sync.SyncStatus
 import com.qtekfun.ultimateotp.util.AppSettings
 import com.qtekfun.ultimateotp.util.Settings
+import com.qtekfun.ultimateotp.util.logUnexpected
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -214,6 +215,7 @@ class SyncViewModel
         }
 
         /** Maps every failure to a reason the UI can explain; never shows secrets or raw errors. */
+        @Suppress("TooGenericExceptionCaught") // Whatever it is, the app says so and goes on; it is logged.
         private suspend fun attempt(block: suspend () -> SyncStep): SyncStep =
             try {
                 block()
@@ -235,8 +237,9 @@ class SyncViewModel
                 SyncStep.Failed(SyncStep.Reason.REFUSED)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // A bug or a full disk: shown as a failed step, never as a dead process.
+                logUnexpected(e)
                 SyncStep.Failed(SyncStep.Reason.UNEXPECTED)
             }
 

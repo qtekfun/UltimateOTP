@@ -19,7 +19,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 
 /** A problem document from the server; branch on [code] (contract "Problem"). */
@@ -111,8 +110,12 @@ class UotpApi(
         out: KSerializer<T>,
         retryOnSkew: Boolean = true,
     ): T {
-        val response = withContext(Dispatchers.IO) { http.newCall(request(method, path, body, signer, bearer)).execute() }
-        val text = response.use { readBody(it) }
+        // The body too: it may still be on its way when the headers are here, and Android refuses to
+        // read the network on the main thread, where the screens call this from.
+        val (response, text) =
+            withContext(Dispatchers.IO) {
+                http.newCall(request(method, path, body, signer, bearer)).execute().use { it to it.body.string() }
+            }
         if (response.isSuccessful) {
             return try {
                 json.decodeFromString(out, text)
@@ -129,8 +132,6 @@ class UotpApi(
         }
         throw ApiException(response.code, problem)
     }
-
-    private fun readBody(response: Response): String = response.body.string()
 
     private inline fun <reified B> encode(
         serializer: KSerializer<B>,
