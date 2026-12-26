@@ -43,6 +43,11 @@ version on both sides. Security fixes from an internal review; **update every ph
   revoking a device cancels the invitations it made; the answer for an unknown address no longer stands out;
   every answer carries `X-Content-Type-Options: nosniff`.
 
+### Fixed
+
+- Creating an account or logging in could stop with "Something went wrong on this phone" after the server had
+  already accepted it, when the end of its answer arrived a moment late. Any other request could fail the same way.
+
 ## [0.6.0] - 2026-12-26
 
 Android `versionCode` 9. Tag `v0.6.0`. The server and its API do not change.
