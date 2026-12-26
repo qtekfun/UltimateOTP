@@ -39,6 +39,48 @@ object AutofillMatcher {
     private const val THREE = 3
     private const val DEFAULT_LIMIT = 5
     private val GENERIC_SEGMENTS = setOf("com", "org", "net", "io", "app", "apps", "android", "mobile", "www", "co", "de", "uk")
+
+    /** Suffixes where anyone can get a name: the page belongs to the label before them, not to their owner. */
+    private val SHARED_HOSTING =
+        setOf(
+            "github.io",
+            "gitlab.io",
+            "pages.dev",
+            "workers.dev",
+            "web.app",
+            "firebaseapp.com",
+            "appspot.com",
+            "run.app",
+            "netlify.app",
+            "vercel.app",
+            "herokuapp.com",
+            "onrender.com",
+            "fly.dev",
+            "surge.sh",
+            "glitch.me",
+            "repl.co",
+            "replit.app",
+            "blogspot.com",
+            "wordpress.com",
+            "weebly.com",
+            "wixsite.com",
+            "azurewebsites.net",
+            "cloudfront.net",
+            "amazonaws.com",
+            "googleusercontent.com",
+            "translate.goog",
+            "sharepoint.com",
+            "myshopify.com",
+            "ngrok.io",
+            "ngrok.app",
+            "duckdns.org",
+            "neocities.org",
+            "codeberg.page",
+            "bitbucket.io",
+            "readthedocs.io",
+            "notion.site",
+            "webflow.io",
+        )
     private val SECOND_LEVEL = setOf("co", "com", "net", "org", "gov", "ac", "edu", "or", "ne")
 
     fun match(
@@ -100,9 +142,12 @@ object AutofillMatcher {
             .trimEnd('.')
 
     /** `login.example.co.uk` to `example`; the label before the public suffix (a short built-in list of 2-level suffixes). */
+    @Suppress("ReturnCount") // Guard clauses.
     internal fun registrableLabel(domain: String): String? {
         val labels = domain.split('.').filter { it.isNotEmpty() }
         if (labels.size < 2) return null // a bare label has no registrable part
+        val shared = SHARED_HOSTING.firstOrNull { domain.endsWith(".$it") }
+        if (shared != null) return labels[labels.size - shared.split('.').size - 1]
         val twoLevel = labels.size > 2 && labels.last().length == 2 && labels[labels.size - 2] in SECOND_LEVEL
         return labels[labels.size - (if (twoLevel) THREE else 2)]
     }

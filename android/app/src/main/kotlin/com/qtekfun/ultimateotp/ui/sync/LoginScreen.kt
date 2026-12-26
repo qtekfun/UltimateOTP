@@ -53,6 +53,7 @@ import com.qtekfun.ultimateotp.ui.components.PasswordField
 import com.qtekfun.ultimateotp.ui.components.StepHeader
 import com.qtekfun.ultimateotp.ui.components.rememberRetainedText
 import com.qtekfun.ultimateotp.ui.theme.Space
+import com.qtekfun.ultimateotp.util.logUnexpected
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +110,7 @@ class LoginViewModel
         private val _step = MutableStateFlow<LoginStep>(LoginStep.Email())
         val step: StateFlow<LoginStep> = _step.asStateFlow()
 
+        @Suppress("TooGenericExceptionCaught") // Whatever it is, the app says so and goes on; it is logged.
         private fun go(
             block: suspend () -> LoginStep,
             onWrong: (() -> LoginStep)? = null,
@@ -128,8 +130,9 @@ class LoginViewModel
                     LoginStep.Failed(unavailable = false)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // A bug or a full disk: the login step fails visibly, the app stays alive.
+                    logUnexpected(e)
                     LoginStep.Failed(unavailable = false, problem = AccountProblem.Unexpected)
                 }
         }
@@ -164,6 +167,7 @@ class LoginViewModel
             }
         }) { LoginStep.Email(wrongPassword = true) }
 
+        @Suppress("TooGenericExceptionCaught") // Whatever it is, the app says so and goes on; it is logged.
         fun unlock(
             step: LoginStep.Words,
             words: String,
@@ -190,7 +194,8 @@ class LoginViewModel
                     step.copy(wrongWords = false, problem = AccountProblem.of(e))
                 } catch (_: IOException) {
                     step.copy(wrongWords = false, problem = AccountProblem.Network)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    logUnexpected(e)
                     step.copy(wrongWords = false, problem = AccountProblem.Unexpected)
                 }
         }

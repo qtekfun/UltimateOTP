@@ -89,7 +89,12 @@ class AccountViewModel
 
         fun confirmEmail(code: String) = viewModelScope.launch { actions.confirmEmailChange(code) }
 
-        fun signOutOthers(words: String) = viewModelScope.launch { actions.signOutOthers(words.ifBlank { null }) }
+        fun signOutOthers(
+            words: String,
+            password: String,
+        ) = viewModelScope.launch {
+            actions.signOutOthers(words.ifBlank { null }, password.ifEmpty { null }?.let { ReauthProof.Password(it) })
+        }
 
         fun export() = viewModelScope.launch { actions.export() }
 
@@ -199,6 +204,7 @@ private fun ConfirmStep(
     // Passwords and codes are kept across a fold or rotation but never saved to disk.
     var secret by rememberRetainedText("account-secret")
     var newEmail by rememberRetainedText("account-new-email")
+    var password by rememberRetainedText("account-others-password")
     val warning =
         when (action) {
             AccountAction.DELETE_ACCOUNT -> R.string.account_confirm_delete
@@ -219,6 +225,10 @@ private fun ConfirmStep(
         )
     }
     if (action != AccountAction.EXPORT) ProofInput(action, secret, { secret = it }, codeSent, model)
+    if (action == AccountAction.SIGN_OUT_OTHERS && secret.isNotBlank()) {
+        // Changing the vault key needs the password too.
+        PasswordField(password, { password = it }, stringResource(R.string.account_password), Modifier.fillMaxWidth())
+    }
     problem?.let { Callout(stringResource(R.string.account_problem, problemName(it)), kind = CalloutKind.ERROR) }
     Button(
         onClick = {
@@ -226,7 +236,7 @@ private fun ConfirmStep(
             when (action) {
                 AccountAction.DELETE_ACCOUNT -> model.delete(proof)
                 AccountAction.CHANGE_EMAIL -> model.changeEmail(newEmail, proof)
-                AccountAction.SIGN_OUT_OTHERS -> model.signOutOthers(secret)
+                AccountAction.SIGN_OUT_OTHERS -> model.signOutOthers(secret, password)
                 AccountAction.EXPORT -> model.export()
             }
         },

@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The FastAPI application.
 
-Middleware order, outermost first: `ClientAddress` (decides the client behind the proxy),
-`ClientIdentity` (anonymizes it, anon.py), `AccessLog`, `BlockGuard` (temporary blocks,
-blocking.py), `BodyLimit`, then FastAPI. No CORS: native apps only (a web client is a later
-milestone with its own origin policy, design §4.7). No OpenAPI UI: the contract is the file.
+Middleware order, outermost first: `NoSniff` (a header on every answer), `ClientAddress`
+(decides the client behind the proxy), `ClientIdentity` (anonymizes it, anon.py), `AccessLog`,
+`BlockGuard` (temporary blocks, blocking.py), `BodyLimit`, then FastAPI. No CORS: native apps
+only (a web client is a later milestone with its own origin policy, design §4.7). No OpenAPI UI:
+the contract is the file.
 A background task prunes the history and housekeeping tables every
 `UOTP_MAINTENANCE_INTERVAL_S`.
 """
@@ -39,6 +40,22 @@ from ultimateotp.settings import Settings
 
 class _TooLargeError(Exception):
     pass
+
+
+class NoSniff:
+    """Every answer, errors included, says that its content type is not to be guessed."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def with_header(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                header = (b"x-content-type-options", b"nosniff")
+                message = {**message, "headers": [*message.get("headers", []), header]}
+            await send(message)
+
+        await self._app(scope, receive, with_header)
 
 
 class BodyLimit:
@@ -191,6 +208,7 @@ def create_app(
         asgi, client_ids, settings.lan_network_list, settings.denied_network_list
     )
     asgi = ClientAddress(asgi, settings.proxy_networks)
+    asgi = NoSniff(asgi)
     # Tests reach the FastAPI object (state, service) through this attribute.
     asgi.fastapi = app  # type: ignore[attr-defined]
     return asgi

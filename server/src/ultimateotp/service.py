@@ -34,6 +34,7 @@ from ultimateotp.models import (
     KeyBundle,
     NewDevice,
     PutKeysRequest,
+    Reauth,
     RotateRequest,
     SrpSetup,
 )
@@ -327,7 +328,7 @@ class Service:
             )
             token, expires = self._insert_token(conn, account_id, None)
             if email is not None and self.settings.email_enabled:
-                code = self.login.issue_code(conn, email)
+                code = self.login.issue_code(conn, email, "signup")
         if email is not None and code is not None:
             self.login.send_code(email, code, i18n.from_tag(lang) or i18n.DEFAULT)
         self.event("account.created", account_id=account_id)
@@ -647,7 +648,7 @@ class Service:
         )
         if verify_email:
             self.check_window(req)  # a skewed clock must not burn the emailed code
-            self.login.require_code(account["email"], body.email_code)
+            self.login.require_code(account["email"], body.email_code, "signup")
         now = self.clock.now()
         with self.db.write() as conn:
             token_row = self._valid_token(conn, token)
@@ -731,6 +732,14 @@ class Service:
                 "sealed_by": wrap["sealed_by"],
                 "seal_signature": wrap["seal_signature"],
             },
+            "roster": None
+            if account["roster_signature"] is None
+            else {
+                "key_epoch": account["key_epoch"],
+                "device_ids": account["roster_devices"].split(","),
+                "signed_by": account["roster_signed_by"],
+                "signature": account["roster_signature"],
+            },
         }
 
     def get_keys(self, auth: DeviceAuth) -> dict[str, Any]:
@@ -743,6 +752,26 @@ class Service:
         if body.base_revision != account["keys_revision"]:
             raise ApiError(409, "keys_revision_conflict")
 
+    def _require_proof(self, auth: DeviceAuth, account: Row, reauth: Reauth | None) -> None:
+        """A fresh proof of the password or the emailed code, whenever the account can give one."""
+        if reauth is not None:
+            self.accounts.verify_reauth(auth, reauth)
+        elif account["srp_verifier"] is not None or (
+            account["email"] is not None and self.settings.email_enabled
+        ):
+            raise ApiError(403, "reauth_required", "prove the password or the emailed code")
+
+    @staticmethod
+    def drop_invitations(conn: sqlite3.Connection, device_id: str) -> None:
+        """What a device being revoked handed out and nobody used yet stops working with it."""
+        conn.execute(
+            "DELETE FROM enrollment_tokens WHERE created_by = ? AND used_at IS NULL", (device_id,)
+        )
+        conn.execute(
+            "DELETE FROM pairings WHERE created_by = ? AND status IN ('open', 'joined')",
+            (device_id,),
+        )
+
     def put_keys(self, auth: DeviceAuth, body: PutKeysRequest) -> dict[str, Any]:
         """New password or new recovery key. Needs a fresh proof whenever the account can give one,
         so a stolen unlocked phone alone cannot lock its owner out."""
@@ -752,12 +781,7 @@ class Service:
         with self.db.read() as conn:
             account = self._account(conn, auth.account_id)
         self._check_keys_base(account, body)  # a stale request must not burn the proof
-        if body.reauth is not None:
-            self.accounts.verify_reauth(auth, body.reauth)
-        elif account["srp_verifier"] is not None or (
-            account["email"] is not None and self.settings.email_enabled
-        ):
-            raise ApiError(403, "reauth_required", "prove the password or the emailed code")
+        self._require_proof(auth, account, body.reauth)
         with self.db.write() as conn:
             account = self._account(conn, auth.account_id)
             self._check_keys_base(account, body)
@@ -813,6 +837,7 @@ class Service:
             if not already:
                 conn.execute("UPDATE devices SET revoked_at = ? WHERE id = ?", (now, device_id))
                 conn.execute("DELETE FROM device_key_wraps WHERE device_id = ?", (device_id,))
+                self.drop_invitations(conn, device_id)
                 conn.execute(
                     "UPDATE accounts SET rotation_required = 1,"
                     " devices_revision = devices_revision + 1 WHERE id = ?",
@@ -1292,16 +1317,24 @@ class Service:
         self._publish_vault(account)
         return self.head(account)
 
+    def _check_rotation_base(self, account: Row, body: RotateRequest) -> None:
+        self._check_base(account, body.base_version, body.head.version)
+        if body.new_key_epoch != account["key_epoch"] + 1:
+            raise ApiError(409, "key_epoch_conflict", head=self.head(account))
+
     def rotate(self, auth: DeviceAuth, body: RotateRequest) -> dict[str, Any]:
         self._check_bundle(body.keys)
         if body.keys.srp is not None:
             raise ApiError(400, "invalid_request", "a rotation does not change the password")
+        with self.db.read() as conn:
+            account = self._account(conn, auth.account_id)
+        self._check_rotation_base(account, body)  # a stale request must not burn the proof
+        # It replaces the key of every device and wipes the history: a device alone cannot do it.
+        self._require_proof(auth, account, body.reauth)
         now = self.clock.now()
         with self.db.write() as conn:
             account = self._account(conn, auth.account_id)
-            self._check_base(account, body.base_version, body.head.version)
-            if body.new_key_epoch != account["key_epoch"] + 1:
-                raise ApiError(409, "key_epoch_conflict", head=self.head(account))
+            self._check_rotation_base(account, body)
             active = {
                 r["id"]
                 for r in conn.execute(
@@ -1315,6 +1348,9 @@ class Service:
             signer = conn.execute(
                 "SELECT ed25519_public_key FROM devices WHERE id = ?", (auth.device_id,)
             ).fetchone()["ed25519_public_key"]
+            roster = signing.roster_message(account["id"], body.new_key_epoch, sealed_for)
+            if not signing.verify(signer, roster, body.roster_signature):
+                raise ApiError(400, "invalid_roster_signature")
             for key in body.device_keys:
                 sealed = self._sealed(key.sealed_vault_key)
                 message = signing.seal_message(
@@ -1340,7 +1376,16 @@ class Service:
                 deleted=list(body.deletes),
                 previous={},
             )
-            conn.execute("UPDATE accounts SET rotation_required = 0 WHERE id = ?", (account["id"],))
+            conn.execute(
+                "UPDATE accounts SET rotation_required = 0, roster_devices = ?,"
+                " roster_signed_by = ?, roster_signature = ? WHERE id = ?",
+                (
+                    ",".join(sorted(sealed_for)),
+                    auth.device_id,
+                    body.roster_signature,
+                    account["id"],
+                ),
+            )
             conn.execute("DELETE FROM device_key_wraps WHERE account_id = ?", (account["id"],))
             conn.executemany(
                 "INSERT INTO device_key_wraps (device_id, key_epoch, account_id, sealed_vault_key,"

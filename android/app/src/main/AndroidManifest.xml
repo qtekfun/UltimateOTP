@@ -17,6 +17,15 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- Autofill checks the signature of the browser that says which page it shows. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:name=".UotpApplication"
         android:allowBackup="false"
@@ -70,5 +79,6 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@style/Theme.UltimateOTP.Translucent" />
+        <receiver android:name=".util.ClipboardClearReceiver" android:exported="false" />
     </application>
 </manifest>

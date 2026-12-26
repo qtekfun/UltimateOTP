@@ -46,6 +46,7 @@ import com.qtekfun.ultimateotp.core.sync.api.ReauthSrpSession
 import com.qtekfun.ultimateotp.core.sync.api.RecoveryKeys
 import com.qtekfun.ultimateotp.core.sync.api.RemovedCounts
 import com.qtekfun.ultimateotp.core.sync.api.RevokeOthersResult
+import com.qtekfun.ultimateotp.core.sync.api.RosterDto
 import com.qtekfun.ultimateotp.core.sync.api.RotateRequest
 import com.qtekfun.ultimateotp.core.sync.api.SealedVaultKeyDto
 import com.qtekfun.ultimateotp.core.sync.api.ServerInfo
@@ -76,7 +77,7 @@ import java.math.BigInteger
 import kotlin.math.abs
 
 /**
- * An in-memory implementation of the `/otp/v1` contract (contracts/openapi.yaml 1.2.0) on
+ * An in-memory implementation of the `/otp/v1` contract (contracts/openapi.yaml 2.1.0) on
  * MockWebServer, for client tests: it verifies request, head, seal and certificate signatures
  * like the real server, enforces optimistic concurrency, and its [state] can be replaced to
  * simulate a restored backup or tampering. Single account; no rate limits or network policy
@@ -124,6 +125,13 @@ class FakeUotpServer(
     private val pairings = mutableMapOf<String, PairingState>()
     private val nonces = mutableSetOf<String>()
     private var rotationRequired = false
+    private var roster: RosterDto? = null
+
+    /** Test hook: what a hostile server answers in the device list instead of the truth. */
+    var forgedDevices: ((List<Device>) -> List<Device>)? = null
+
+    /** Test hook: the same for the sealed key and the list of devices of a rotation. */
+    var forgedKeys: ((AccountKeys) -> AccountKeys)? = null
 
     private var accountEmail: String? = if (accountExists) DEFAULT_EMAIL else null
 
@@ -346,7 +354,7 @@ class FakeUotpServer(
 
             path == "/otp/v1/devices" -> {
                 device(r)
-                ok(DeviceList.serializer(), DeviceList(devicesRevision, devices.values.toList()))
+                ok(DeviceList.serializer(), DeviceList(devicesRevision, devices.values.toList().let { forgedDevices?.invoke(it) ?: it }))
             }
 
             s.size == 3 && s[0] == "devices" && s[2] == "revoke" -> {
@@ -519,7 +527,15 @@ class FakeUotpServer(
         val mine = sealedKeys[d.deviceId to keyEpoch]
         return ok(
             AccountKeys.serializer(),
-            AccountKeys(accountId, keyEpoch, keysRevision, b.passwordKdf, b.recoveryWrap, mine),
+            AccountKeys(
+                accountId,
+                keyEpoch,
+                keysRevision,
+                b.passwordKdf,
+                b.recoveryWrap,
+                mine,
+                roster,
+            ).let { forgedKeys?.invoke(it) ?: it },
         )
     }
 
@@ -734,16 +750,15 @@ class FakeUotpServer(
         val req = body(r, RotateRequest.serializer())
         if (req.baseVersion != state.head.version) fail(CONFLICT, "version_conflict", state.head)
         if (req.newKeyEpoch != keyEpoch + 1) fail(CONFLICT, "key_epoch_conflict", state.head)
+        if (bundle?.srp != null || req.reauth != null) checkReauth(req.reauth ?: fail(FORBIDDEN, "reauth_required"))
         val active =
             devices.values
                 .filter { it.revokedAt == null }
                 .map { it.deviceId }
                 .toSet()
         if (req.deviceKeys.map { it.deviceId }.toSet() != active) fail(BAD, "incomplete_rotation")
-        req.deviceKeys.forEach { k ->
-            val msg = Statements.seal(accountId, req.newKeyEpoch, k.deviceId, B64u.decode(k.sealedVaultKey))
-            if (!Ed25519.verifyB64u(d.ed25519, msg, k.sealSignature)) fail(BAD, "invalid_seal_signature")
-        }
+        checkRotationSignatures(d.ed25519, req, active)
+        roster = RosterDto(req.newKeyEpoch, active.sorted(), d.deviceId, req.rosterSignature)
         val v = req.head.version
         val items = state.items.toMutableMap()
         req.upserts.forEach { items[it.itemId] = Item(it.itemId, v, false, it.blob) }
@@ -765,6 +780,19 @@ class FakeUotpServer(
         trashed.clear()
         record("rotate", d.deviceId, req.head.signature, req.upserts.map { it.itemId }, req.deletes)
         return ok(VaultHead.serializer(), state.head)
+    }
+
+    private fun checkRotationSignatures(
+        signer: String,
+        req: RotateRequest,
+        active: Set<String>,
+    ) {
+        req.deviceKeys.forEach { k ->
+            val msg = Statements.seal(accountId, req.newKeyEpoch, k.deviceId, B64u.decode(k.sealedVaultKey))
+            if (!Ed25519.verifyB64u(signer, msg, k.sealSignature)) fail(BAD, "invalid_seal_signature")
+        }
+        val statement = Statements.roster(accountId, req.newKeyEpoch, active)
+        if (!Ed25519.verifyB64u(signer, statement, req.rosterSignature)) fail(BAD, "invalid_roster_signature")
     }
 
     // ---- history, trash and account management (contract 1.2.0) ---------------------------------

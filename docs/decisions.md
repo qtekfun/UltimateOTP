@@ -106,3 +106,10 @@ The owner took the project up again. There is no server running and no real data
     loses the vault, and the app must say so when it shows them.
 27. **Later:** post-quantum login and signatures. Breaking today's SRP or Ed25519 does not open what is stored.
 28. **The app moves to Material 3 Expressive**, with sketches for the owner first.
+
+## Round 5 (2026-12-26): after the internal security review
+
+29. **Pairing links work only inside the app.** The system still opens `uotp://` links, for enrollment tokens, but a pairing link from
+    outside is refused with an explanation.
+30. **The new vault key goes to confirmed devices only**, and a rotation stops until every device is confirmed or revoked.
+31. **Rotation needs a fresh proof; signing out devices does not**, so that a lost phone can be cut off at once.

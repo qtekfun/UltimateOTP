@@ -6,6 +6,7 @@ package com.qtekfun.ultimateotp.core.support
 import com.qtekfun.ultimateotp.core.support.autofill.AutofillCandidate
 import com.qtekfun.ultimateotp.core.support.autofill.AutofillMatcher
 import com.qtekfun.ultimateotp.core.support.autofill.FieldInfo
+import com.qtekfun.ultimateotp.core.support.autofill.KnownBrowsers
 import com.qtekfun.ultimateotp.core.support.autofill.MatchKind
 import com.qtekfun.ultimateotp.core.support.autofill.OtpFieldDetector
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -68,6 +69,20 @@ class AutofillTest {
         assertTrue(ids(null, "github.com.evil.example").isEmpty())
         assertTrue(ids("com.qtekfun.ultimateotp", null, own = "com.qtekfun.ultimateotp").isEmpty())
         assertTrue(ids(null, "evilgoogle.com").isEmpty())
+    }
+
+    @Test
+    fun `a page on shared hosting is its author's, not the host's`() {
+        assertTrue(ids(null, "evil.github.io").isEmpty())
+        assertTrue(ids(null, "github.pages.dev.evil.example").isEmpty())
+        assertEquals(listOf("mine"), AutofillMatcher.match(listOf(c("mine", "Acme")), null, "acme.github.io").map { it.candidate.id })
+    }
+
+    @Test
+    fun `known browsers are listed with whole certificate digests`() {
+        assertTrue(KnownBrowsers.SIGNERS.keys.all { Regex("[0-9a-f]{64}").matches(it) })
+        assertEquals(1, KnownBrowsers.certificates("app.vanadium.browser").size)
+        assertTrue(KnownBrowsers.certificates("com.example.browser").isEmpty())
     }
 
     @Test

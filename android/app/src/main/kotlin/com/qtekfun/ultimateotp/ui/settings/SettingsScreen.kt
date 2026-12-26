@@ -51,6 +51,7 @@ import com.qtekfun.ultimateotp.util.AppLanguage
 import com.qtekfun.ultimateotp.util.AppSettings
 import com.qtekfun.ultimateotp.util.Settings
 import com.qtekfun.ultimateotp.util.ThemeMode
+import com.qtekfun.ultimateotp.util.readAtMost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +151,7 @@ class SettingsViewModel
             password: String?,
         ) = run {
             pendingImport = source
-            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(source)?.use { it.readBytes() } }
+            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(source)?.use { it.readAtMost() } }
             status.value =
                 when (val outcome = bytes?.let { transfer.import(it, password) }) {
                     is ImportOutcome.Imported -> {

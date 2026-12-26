@@ -153,7 +153,11 @@ class AppDriver {
         }
     }
 
-    private fun giveUp(message: String): Nothing = throw AssertionError(message)
+    private fun giveUp(message: String): Nothing {
+        // What the app wrote about a failure it only shows as "something went wrong" (UnexpectedFailure.kt).
+        val log = device.executeShellCommand("logcat -d -v raw -s UotpUnexpected:E").trim()
+        throw AssertionError(if (log.isEmpty()) message else "$message\nIn the log:\n$log")
+    }
 
     fun abis(): String = "${Build.SUPPORTED_ABIS.joinToString()} (api ${Build.VERSION.SDK_INT})"
 

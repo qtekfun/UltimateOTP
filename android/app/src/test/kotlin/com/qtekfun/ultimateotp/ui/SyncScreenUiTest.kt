@@ -15,7 +15,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.auth.AuthGate
 import com.qtekfun.ultimateotp.core.crypto.Sodium
+import com.qtekfun.ultimateotp.core.otp.OtpAuthUri
 import com.qtekfun.ultimateotp.core.sync.AccountState
+import com.qtekfun.ultimateotp.core.sync.PairLink
 import com.qtekfun.ultimateotp.core.vault.VaultRepository
 import com.qtekfun.ultimateotp.core.vault.db.VaultDatabase
 import com.qtekfun.ultimateotp.core.vault.secure.InMemorySecretStore
@@ -30,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +53,9 @@ class SyncScreenUiTest(
     private lateinit var vault: VaultRepository
     private lateinit var controller: SyncController
     private lateinit var context: Context
+    private var outsideLink = ""
+    private var scannedLink = ""
+    private val pairLink = PairLink("https://other.example.org", "pair_x", "uop_x", "A".repeat(43)).format()
 
     private val host =
         Host(rule) {
@@ -58,7 +64,8 @@ class SyncScreenUiTest(
                     factory = viewModelFactory { initializer { SyncViewModel(controller, vault, AppSettings(context), AuthGate()) } },
                 )
             SyncScreen(
-                initialLink = "",
+                initialLink = outsideLink,
+                scannedLink = scannedLink,
                 onBack = { calls += "back" },
                 onLogin = { calls += "login" },
                 onSignup = { calls += "signup" },
@@ -91,6 +98,28 @@ class SyncScreenUiTest(
         ui.notSee(string(R.string.create_account))
         ui.tap(string(R.string.advanced_token))
         ui.see(string(R.string.create_account))
+    }
+
+    @Test
+    fun `a pairing link opened from outside does nothing`() {
+        outsideLink = pairLink
+        host.start(screen)
+        ui.waitFor(string(R.string.fail_pair_link))
+        ui.notSee(string(R.string.join_confirm))
+        assertNull(runBlocking { vault.account() })
+    }
+
+    @Test
+    fun `a scanned pairing code says where the entries go and waits for the answer`() {
+        runBlocking { vault.add(OtpAuthUri.parse("otpauth://totp/Ex:alice?secret=JBSWY3DPEHPK3PXP")) }
+        scannedLink = pairLink
+        host.start(screen)
+        ui.waitFor(string(R.string.join_confirm))
+        ui.see("https://other.example.org")
+        ui.see(string(R.string.join_body, 1))
+        ui.tap(string(R.string.cancel))
+        ui.waitFor(string(R.string.sync_intro))
+        assertNull(runBlocking { vault.account() })
     }
 
     @Test
