@@ -3,7 +3,7 @@
 
 # Continuous integration: every push and pull request runs the test suite that docs/testing.md
 # describes. The jobs are independent (a failure in one does not hide the others) and none of them
-# publishes anything; releases stay in release.yml.
+# publishes anything; releases stay in release.yml and the security scans in security.yml.
 #
 #   server        ruff, format check, pytest with coverage floor, OpenAPI validation
 #   android       ./gradlew check (detekt, ktlint, lint, licenses, JVM tests, Robolectric UI tests,
