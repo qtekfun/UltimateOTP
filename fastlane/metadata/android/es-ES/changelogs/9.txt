@@ -1,0 +1,5 @@
+Pon tu propio icono a cualquier cuenta: edítala y toca «Cambiar icono».
+
+- Elige una imagen del teléfono o busca en los logos incluidos.
+- La imagen se guarda cifrada con la cuenta, se sincroniza y va en la exportación cifrada.
+- No se descarga nada de internet.

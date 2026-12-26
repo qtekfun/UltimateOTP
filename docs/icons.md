@@ -16,7 +16,9 @@ The codes list shows the logo of the service next to every account. The logos ar
 
 `ui/icons/IssuerIcons.kt` (plain Kotlin, unit-tested in `IssuerIconsTest`):
 
-1. The item's explicit `icon` key, if the data model carries one.
+1. The item's own `icon`: a logo or an image chosen in the edit screen ("Change icon"). An image is cropped to a
+   square, reduced to 128 x 128 WebP (6 KiB at most) and kept inside the encrypted entry, so it syncs and is
+   exported with it. The app never downloads icons. Code: `CustomIcon.kt`, `IconPicker.kt`.
 2. The issuer, then the label's prefix (`GitHub:me@example.org`).
 3. Names are reduced to lowercase letters and digits after dropping company suffixes
    (`Inc.`, `LLC`, `GmbH`...), so `Github`, `github.com`, `GitHub Inc.` and `accounts.github.com` match.

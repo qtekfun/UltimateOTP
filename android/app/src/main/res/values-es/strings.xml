@@ -328,4 +328,12 @@
     <string name="paste">Pegar</string>
     <string name="recovery_words_new">Crear 24 palabras nuevas</string>
     <string name="sync_card_local">Tus códigos se quedan en este teléfono</string>
+    <string name="icon_change">Cambiar icono</string>
+    <string name="icon_title">Icono</string>
+    <string name="icon_image">Elegir una imagen</string>
+    <string name="icon_automatic">Automático</string>
+    <string name="icon_automatic_body">El logo o la letra del emisor</string>
+    <string name="icon_search">Buscar en los logos incluidos</string>
+    <string name="icon_none">Ningún logo incluido tiene ese nombre. Puedes elegir una imagen.</string>
+    <string name="icon_unreadable">No se ha podido leer esa imagen. Prueba con otra.</string>
 </resources>

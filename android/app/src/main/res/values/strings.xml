@@ -324,4 +324,12 @@
     <string name="paste">Paste</string>
     <string name="recovery_words_new">Make 24 new words</string>
     <string name="sync_card_local">Your codes stay on this phone</string>
+    <string name="icon_change">Change icon</string>
+    <string name="icon_title">Icon</string>
+    <string name="icon_image">Choose an image</string>
+    <string name="icon_automatic">Automatic</string>
+    <string name="icon_automatic_body">The logo or the letter of the issuer</string>
+    <string name="icon_search">Search the included logos</string>
+    <string name="icon_none">No included logo has that name. You can choose an image.</string>
+    <string name="icon_unreadable">That image could not be read. Try another one.</string>
 </resources>

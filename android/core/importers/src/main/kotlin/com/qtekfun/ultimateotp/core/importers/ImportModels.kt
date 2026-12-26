@@ -22,6 +22,8 @@ class ImportedAccount(
     val otp: OtpParams,
     val notes: String = "",
     val favorite: Boolean = false,
+    /** The icon chosen for it; only our own export carries one. */
+    val icon: String? = null,
 ) {
     /** No secret, issuer or label: safe for logs. */
     override fun toString(): String = "ImportedAccount(type=${otp.type})"

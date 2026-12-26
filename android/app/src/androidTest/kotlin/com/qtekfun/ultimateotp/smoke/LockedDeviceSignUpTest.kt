@@ -42,8 +42,13 @@ class LockedDeviceSignUpTest {
         app.launch()
         app.waitFor("Create account")
         app.tap("Create account")
-        // Either the sign-up form, or the lock prompt, or an explanation: never a dead process.
+        // Either the sign-up form, or the lock prompt (answered here), or an explanation: never a dead process.
         Thread.sleep(SETTLE_MS)
+        if (app.device.currentPackageName == "com.android.systemui") {
+            app.device.executeShellCommand("input text $PIN")
+            app.device.pressEnter()
+            Thread.sleep(SETTLE_MS)
+        }
         app.assertAlive("after tapping Create account on a phone with a screen lock")
     }
 

@@ -340,7 +340,7 @@ compatibility). Version 1 fields:
 | `period` | int | seconds, TOTP/Steam |
 | `counter` | int | HOTP |
 | `issuer`, `label` | string | label = account name |
-| `icon` | string? | icon key, not image data |
+| `icon` | string? | an icon key (`github`), or `img:` and the base64 of a WebP image the user chose: 128 x 128, at most 6 KiB. A client that does not know the form shows the letter and keeps the value |
 | `tags` | string[] | |
 | `notes` | string | |
 | `favorite` | bool | |
