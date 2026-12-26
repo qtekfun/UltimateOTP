@@ -8,3 +8,6 @@ __pycache__/
 server/secrets/
 .coverage
 .hypothesis/
+
+# Reports of tools/security/
+/build/
