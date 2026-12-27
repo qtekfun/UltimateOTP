@@ -10,8 +10,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -62,7 +64,7 @@ sealed interface Notice {
 class AuthGate
     @Inject
     constructor() {
-        /** An authentication request; the root answers with [succeed] or [fail] exactly once. */
+        /** An authentication request; the root answers with [succeed] or [fail]. Only the first answer counts. */
         class Prompt internal constructor(
             val id: Long,
             private val answer: CompletableDeferred<String?>,
@@ -74,6 +76,8 @@ class AuthGate
             fun fail(message: String) {
                 answer.complete(message)
             }
+
+            internal fun again(id: Long) = Prompt(id, answer)
         }
 
         private val _prompt = MutableStateFlow<Prompt?>(null)
@@ -87,12 +91,20 @@ class AuthGate
         val notice: StateFlow<Notice?> = _notice.asStateFlow()
 
         private val promptLock = Mutex()
-        private var nextId = 0L
+        private val lastId = AtomicLong()
 
         @Volatile private var authentications = 0
 
         fun noticeShown() {
             _notice.value = null
+        }
+
+        /**
+         * Shows the pending request once more, if there is one: the system can drop a prompt
+         * without an answer, and everything that needs the key would then wait for it.
+         */
+        fun askAgain() {
+            _prompt.update { it?.again(lastId.incrementAndGet()) }
         }
 
         /** For failures the caller maps itself but the person must still be told (generic text). */
@@ -146,14 +158,13 @@ class AuthGate
             promptLock.withLock {
                 if (authentications != seen) return@withLock true
                 val answer = CompletableDeferred<String?>()
-                val prompt = Prompt(++nextId, answer)
-                _prompt.value = prompt
+                _prompt.value = Prompt(lastId.incrementAndGet(), answer)
                 try {
                     val error = answer.await()
                     if (error == null) authentications++
                     error == null
                 } finally {
-                    _prompt.compareAndSet(prompt, null)
+                    _prompt.value = null
                 }
             }
 

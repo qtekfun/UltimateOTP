@@ -259,6 +259,24 @@ class ExpiredAuthenticationTest {
     }
 
     @Test
+    fun `tapping Unlock while a dropped prompt is pending asks again`() {
+        runBlocking { vault.create() }
+        vault.lock()
+        secrets.windowOpen = false
+        val model = RootViewModel(vault, gate)
+        model.unlock()
+        waitUntilQuiet { gate.prompt.value != null }
+        val dropped = gate.prompt.value // nobody ever answers this one
+        model.unlock()
+        assertTrue(gate.prompt.value !== dropped)
+        answerPrompts(confirm = true)
+        waitUntilQuiet { vault.state.value == VaultState.UNLOCKED }
+        noCrash()
+        assertEquals(VaultState.UNLOCKED, vault.state.value)
+        assertEquals(1, prompts.get())
+    }
+
+    @Test
     fun `an invalidated key at unlock is a message and the vault stays locked`() {
         runBlocking { vault.create() }
         vault.lock()
