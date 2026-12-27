@@ -40,6 +40,7 @@ Each scan is a script that also runs locally (Docker):
 | Known vulnerabilities (OSV-Scanner) | `tools/security/scan-deps.sh` | Anything in the libraries of the APK or in `server/uv.lock`; build tools are reported only |
 | The release APK (MobSF, gitleaks) | `tools/security/scan-apk.sh <apk>` | "High" findings, dangerous permissions and credentials without a written reason in `mobsf-accepted.json` |
 | The server (OWASP ZAP) | `tools/security/scan-server.sh` | Any alert that `zap.conf` does not explain, and any unhandled exception |
+| The server image (Trivy) | in CI only, `server-security` | A high or critical vulnerability that already has a fix, Debian packages included |
 
 ZAP has no account: it covers what a stranger can send. Who can reach whose data is tested in `server/tests`, with the
 signatures of several accounts.

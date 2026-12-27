@@ -14,6 +14,17 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-27
+
+Android `versionCode` 12. Tag `v0.8.1`. The app does not change. If you run a server, update its image; the API and the
+database stay the same.
+
+### Security
+
+- The server image now takes Debian's security fixes when it is built (OpenSSL, glibc and zlib among them), and CI
+  looks for known vulnerabilities in the whole image.
+- The APK is signed in a job of its own, away from the build and its libraries. The key is the same.
+
 ## [0.8.0] - 2026-12-27
 
 Android `versionCode` 11. Tag `v0.8.0`. The server and its API do not change.

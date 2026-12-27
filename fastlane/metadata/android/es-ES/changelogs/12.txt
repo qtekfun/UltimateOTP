@@ -1,0 +1,1 @@
+- Actualizaciones de seguridad en la imagen del servidor. La app no cambia.
