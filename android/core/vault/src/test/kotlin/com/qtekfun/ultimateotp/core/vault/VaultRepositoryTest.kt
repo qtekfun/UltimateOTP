@@ -142,6 +142,25 @@ class VaultRepositoryTest {
             )
         }
 
+    @Test
+    fun `an encrypted export keeps the chosen icon`(): Unit =
+        runBlocking {
+            vault.create()
+            val item = vault.add(OtpAuthUri.parse(uri))
+            vault.update(item.copy(icon = "img:UklGRg=="))
+            val file = transfer.exportEncrypted("pw", cheap)
+            vault.delete(item.id)
+            vault.purge(item.id)
+            assertEquals(ImportOutcome.Imported(ImportSummary(1, 0)), transfer.import(file, "pw"))
+            assertEquals(
+                "img:UklGRg==",
+                vault.items
+                    .first()
+                    .single()
+                    .icon,
+            )
+        }
+
     private fun otp(
         issuer: String,
         label: String,

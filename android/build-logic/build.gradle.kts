@@ -3,11 +3,23 @@
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+buildscript {
+    dependencies {
+        constraints {
+            libs.bundles.patched
+                .get()
+                .forEach { add("classpath", "${it.module}:${it.versionConstraint.requiredVersion}") }
+        }
+    }
+}
+
 plugins {
     `kotlin-dsl`
     alias(libs.plugins.detekt)
     alias(libs.plugins.ktlint)
 }
+
+apply(from = "../gradle/patched.gradle.kts")
 
 group = "com.qtekfun.ultimateotp.buildlogic"
 

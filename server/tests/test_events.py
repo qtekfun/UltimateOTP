@@ -257,7 +257,7 @@ def test_pairing_join_notifies_the_creator(live: Callable[..., Live]) -> None:
                 f"/otp/v1/pairings/{pairing['pairing_id']}/join",
                 {
                     "ed25519_public_key": joiner.ed25519,
-                    "x25519_public_key": joiner.x25519,
+                    "kem_public_key": joiner.kem,
                     "label": "B",
                 },
                 bearer=pairing["secret"],

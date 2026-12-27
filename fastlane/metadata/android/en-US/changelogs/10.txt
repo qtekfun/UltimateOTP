@@ -1,0 +1,7 @@
+Security update: install it on every phone.
+
+- Pairing starts only from a code scanned in the app, and asks before uploading anything.
+- A new vault key goes only to devices you have confirmed.
+- Links that add entries are shown before they are added.
+- Autofill asks when it guesses the account, and says where the code goes.
+- Copied codes are always cleared from the clipboard.

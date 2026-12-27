@@ -56,7 +56,7 @@ class AccountManager:
             email = account["email"]
             code = None
             if email and self.settings.email_enabled:
-                code = self.service.login.issue_code(conn, email)
+                code = self.service.login.issue_code(conn, email, REAUTH_PURPOSE)
         self.service.event(
             "account.reauth_code_requested", account_id=auth.account_id, device_id=auth.device_id
         )
@@ -77,15 +77,7 @@ class AccountManager:
             account = self._row(conn, auth)
         if account["srp_verifier"] is None or account["password_kdf"] is None:
             raise ApiError(409, "srp_unavailable", "this account has no password record")
-        if (account["srp_locked_until"] or 0) > now:
-            self.service.event("srp.locked", level=logging.WARNING, account_id=account["id"])
-            self.service.metrics.inc("uotp_logins_total", result="locked")
-            raise ApiError(
-                429,
-                "account_locked",
-                "too many failed logins",
-                retry_after=int(account["srp_locked_until"] - now),
-            )
+        self.service.login.check_lock(account)
         b = srp.new_ephemeral()
         big_b = srp.server_public(
             GROUP, int.from_bytes(b64.decode(account["srp_verifier"]), "big"), b
@@ -126,7 +118,7 @@ class AccountManager:
         if reauth.email_code is not None:
             with self.db.read() as conn:
                 email = self._row(conn, auth)["email"]
-            login.require_code(email or "", reauth.email_code)
+            login.require_code(email or "", reauth.email_code, REAUTH_PURPOSE)
             return
         proof = reauth.srp
         if proof is None:  # unreachable: exactly one of the two was checked above
@@ -146,6 +138,7 @@ class AccountManager:
             or account["srp_verifier"] is None
         ):
             raise login.failed(None)
+        login.check_lock(account)
         m2 = srp.server_verify(
             GROUP,
             account["srp_user_id"].encode("ascii"),
@@ -343,6 +336,8 @@ class AccountManager:
                     f"DELETE FROM device_key_wraps WHERE device_id IN ({marks})",  # noqa: S608
                     ids_,
                 )
+                for device_id in ids_:
+                    self.service.drop_invitations(conn, device_id)
                 conn.execute(
                     "UPDATE accounts SET rotation_required = 1,"
                     " devices_revision = devices_revision + 1 WHERE id = ?",
@@ -429,7 +424,6 @@ class AccountManager:
             "keys": {
                 "key_epoch": keys["key_epoch"],
                 "keys_revision": keys["keys_revision"],
-                "password_wrap": keys["password_wrap"],
                 "password_kdf": keys["password_kdf"],
                 "recovery_wrap": keys["recovery_wrap"],
             },

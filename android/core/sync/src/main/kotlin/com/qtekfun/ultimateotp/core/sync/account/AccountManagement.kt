@@ -3,12 +3,7 @@
 
 package com.qtekfun.ultimateotp.core.sync.account
 
-import com.qtekfun.ultimateotp.core.crypto.B64u
-import com.qtekfun.ultimateotp.core.crypto.KdfParams
-import com.qtekfun.ultimateotp.core.crypto.PasswordKdf
-import com.qtekfun.ultimateotp.core.crypto.Sodium
-import com.qtekfun.ultimateotp.core.crypto.Srp
-import com.qtekfun.ultimateotp.core.crypto.wipe
+import com.qtekfun.ultimateotp.core.crypto.CryptoException
 import com.qtekfun.ultimateotp.core.sync.AccountState
 import com.qtekfun.ultimateotp.core.sync.SyncEngine
 import com.qtekfun.ultimateotp.core.sync.SyncResult
@@ -19,8 +14,6 @@ import com.qtekfun.ultimateotp.core.sync.api.ConfirmEmailRequest
 import com.qtekfun.ultimateotp.core.sync.api.DeleteAccountRequest
 import com.qtekfun.ultimateotp.core.sync.api.EmailChangePending
 import com.qtekfun.ultimateotp.core.sync.api.Reauth
-import com.qtekfun.ultimateotp.core.sync.api.ReauthSrpProof
-import com.qtekfun.ultimateotp.core.sync.api.ReauthSrpRequest
 import com.qtekfun.ultimateotp.core.sync.api.Signer
 import com.qtekfun.ultimateotp.core.sync.api.UotpApi
 import kotlinx.coroutines.Dispatchers
@@ -100,24 +93,35 @@ class AccountManagement(
 
     /**
      * Revokes every other device, then rotates the vault key so they cannot read anything new.
-     * Rotation needs [password] or [recoveryWords]; they are checked before anything is revoked,
-     * and without either the devices are still signed out and [SignedOutOthers.rotated] is false.
+     * Rotation needs [recoveryWords], checked before anything is revoked, and [proof]. Without the
+     * words, or if the rotation fails, the devices are still signed out and
+     * [SignedOutOthers.rotated] is false: the sync screen keeps asking for it.
      */
     suspend fun signOutOthers(
-        password: String? = null,
         recoveryWords: String? = null,
+        proof: ReauthProof? = null,
     ): SignedOutOthers {
-        val canRotate = password != null || recoveryWords != null
-        if (canRotate) withContext(Dispatchers.Default) { engine.checkRotationSecret(password, recoveryWords) }
+        recoveryWords?.let { engine.checkRecoveryWords(it) }
         val account = account()
         val result = api(account).revokeOthers(signer(account))
         var rotated = false
-        if (canRotate && result.revoked.isNotEmpty()) {
-            val outcome = withContext(Dispatchers.Default) { engine.rotate(password, recoveryWords) }
+        if (recoveryWords != null && result.revoked.isNotEmpty()) {
+            val outcome = withContext(Dispatchers.Default) { rotateOrNull(recoveryWords, proof) }
             rotated = outcome is SyncResult.Synced
         }
         return SignedOutOthers(result.revoked.size, rotated)
     }
+
+    /** The devices are signed out by now, so a refused proof is reported as "not rotated", not as a failure. */
+    private suspend fun rotateOrNull(
+        recoveryWords: String,
+        proof: ReauthProof?,
+    ): SyncResult? =
+        try {
+            engine.rotate(recoveryWords, proof)
+        } catch (_: CryptoException.AuthenticationFailed) {
+            null
+        }
 
     /** Everything the server holds for the account, as one JSON document (ciphertext and public keys only). */
     suspend fun exportEverything(): String {
@@ -128,36 +132,5 @@ class AccountManagement(
     private suspend fun reauth(
         account: AccountState,
         proof: ReauthProof,
-    ): Reauth =
-        when (proof) {
-            is ReauthProof.EmailCode -> Reauth(emailCode = proof.code.trim())
-            is ReauthProof.Password -> Reauth(srp = srpProof(account, proof.password))
-        }
-
-    private suspend fun srpProof(
-        account: AccountState,
-        password: String,
-    ): ReauthSrpProof {
-        val api = api(account)
-        val privateA = Sodium.random(SRP_PRIVATE_BYTES)
-        // `A` depends only on the private value: the handshake's identity and salt come with `B`.
-        val publicA = Srp.start(ByteArray(KEY_BYTES), "", ByteArray(0), privateA = privateA).publicA
-        val session = api.reauthSrp(signer(account), ReauthSrpRequest(B64u.encode(publicA)))
-        return withContext(Dispatchers.Default) {
-            val params = KdfParams.decode(B64u.decode(session.passwordKdf)).checkReaderLimits()
-            val kek = PasswordKdf.derive(password, params)
-            try {
-                val srp = Srp.start(kek, session.srpUserId, B64u.decode(session.srpSalt), privateA = privateA)
-                ReauthSrpProof(session.sessionId, B64u.encode(srp.proof(B64u.decode(session.srpB))))
-            } finally {
-                kek.wipe()
-                privateA.wipe()
-            }
-        }
-    }
-
-    private companion object {
-        const val SRP_PRIVATE_BYTES = 64
-        const val KEY_BYTES = 32
-    }
+    ): Reauth = ReauthProver(api(account), signer(account)).prove(proof)
 }

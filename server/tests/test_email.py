@@ -29,7 +29,7 @@ def _bootstrap(mail: Mail, client: TestClient) -> Bootstrapped:
     keys = vault.key_bundle(PASSWORD, recovery_key)
     payload = {
         "ed25519_public_key": device.ed25519,
-        "x25519_public_key": device.x25519,
+        "kem_public_key": device.kem,
         "label": device.label,
         "keys": keys,
         "email_code": code,
@@ -57,7 +57,7 @@ def test_account_creation_verifies_the_email_once(mail: Mail) -> None:
         # The same token and the mailed code finish the bootstrap and verify the address.
         payload = {
             "ed25519_public_key": dev.ed25519,
-            "x25519_public_key": dev.x25519,
+            "kem_public_key": dev.kem,
             "label": dev.label,
             "keys": keys,
             "email_code": mail.box.code_for(EMAIL),

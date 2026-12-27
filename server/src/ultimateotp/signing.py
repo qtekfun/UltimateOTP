@@ -18,7 +18,8 @@ from ultimateotp import b64
 REQUEST_TAG = "UOTP-REQ-v1"
 HEAD_TAG = "UOTP-HEAD-v1"
 SEAL_TAG = "UOTP-SEAL-v1"
-DEVICE_TAG = "UOTP-DEVICE-v1"
+ROSTER_TAG = "UOTP-ROSTER-v1"
+DEVICE_TAG = "UOTP-DEVICE-v2"
 
 PUBLIC_KEY_BYTES = 32
 SIGNATURE_BYTES = 64
@@ -56,8 +57,13 @@ def seal_message(account_id: str, key_epoch: int, recipient: str, sealed: bytes)
     return _lines(SEAL_TAG, account_id, key_epoch, recipient, sha256_b64(sealed))
 
 
-def device_message(account_id: str, device_id: str, ed25519_pub: str, x25519_pub: str) -> bytes:
-    return _lines(DEVICE_TAG, account_id, device_id, ed25519_pub, x25519_pub)
+def roster_message(account_id: str, key_epoch: int, device_ids: Iterable[str]) -> bytes:
+    """The devices that get the key of `key_epoch`, signed by the device that rotates."""
+    return _lines(ROSTER_TAG, account_id, key_epoch, ",".join(sorted(device_ids)))
+
+
+def device_message(account_id: str, device_id: str, ed25519_pub: str, kem_pub: str) -> bytes:
+    return _lines(DEVICE_TAG, account_id, device_id, ed25519_pub, kem_pub)
 
 
 def verify(public_key_b64: str, message: bytes, signature_b64: str) -> bool:

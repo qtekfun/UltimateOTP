@@ -259,6 +259,24 @@ class ExpiredAuthenticationTest {
     }
 
     @Test
+    fun `tapping Unlock while a dropped prompt is pending asks again`() {
+        runBlocking { vault.create() }
+        vault.lock()
+        secrets.windowOpen = false
+        val model = RootViewModel(vault, gate)
+        model.unlock()
+        waitUntilQuiet { gate.prompt.value != null }
+        val dropped = gate.prompt.value // nobody ever answers this one
+        model.unlock()
+        assertTrue(gate.prompt.value !== dropped)
+        answerPrompts(confirm = true)
+        waitUntilQuiet { vault.state.value == VaultState.UNLOCKED }
+        noCrash()
+        assertEquals(VaultState.UNLOCKED, vault.state.value)
+        assertEquals(1, prompts.get())
+    }
+
+    @Test
     fun `an invalidated key at unlock is a message and the vault stays locked`() {
         runBlocking { vault.create() }
         vault.lock()
@@ -343,9 +361,19 @@ class ExpiredAuthenticationTest {
             signup.requestCode(backend.server.url, "owner@example.org")
             val draft = signup.prepare("correct horse")
             draft.confirmRecoverySaved()
+            ownerWords = draft.recoveryWords.joinToString(" ")
             signup.create(backend.server.url, "owner@example.org", backend.server.codeFor("owner@example.org").orEmpty(), draft, "First")
             vault.create()
         }
+    }
+
+    private lateinit var ownerWords: String
+
+    /** The password was accepted: the 24 words finish the login. */
+    private fun unlock(model: LoginViewModel) {
+        waitUntilQuiet { model.step.value is LoginStep.Words }
+        assertNull(runBlocking { vault.account() })
+        model.unlock(model.step.value as LoginStep.Words, ownerWords)
     }
 
     private fun loginAtPassword(): Pair<LoginViewModel, LoginStep.Password> {
@@ -368,6 +396,7 @@ class ExpiredAuthenticationTest {
         answerPrompts(confirm = true)
         secrets.windowOpen = false
         model.complete(password, "correct horse", "Pixel")
+        unlock(model)
         waitUntilQuiet { model.step.value is LoginStep.Done }
         noCrash()
         assertEquals(LoginStep.Done, model.step.value)
@@ -394,6 +423,7 @@ class ExpiredAuthenticationTest {
         cancel.cancel()
         answerPrompts(confirm = true)
         model.complete(password, "correct horse", "Pixel")
+        unlock(model)
         waitUntilQuiet { model.step.value is LoginStep.Done }
         noCrash()
         assertEquals(LoginStep.Done, model.step.value)

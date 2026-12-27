@@ -141,7 +141,7 @@ def test_blocks_and_signups(
                 "email_code": mail.box.code_for(EMAIL),
                 "device": {
                     "ed25519_public_key": device.ed25519,
-                    "x25519_public_key": device.x25519,
+                    "kem_public_key": device.kem,
                     "label": "Phone",
                 },
                 "keys": vault.key_bundle(PASSWORD, secrets.token_bytes(32)),

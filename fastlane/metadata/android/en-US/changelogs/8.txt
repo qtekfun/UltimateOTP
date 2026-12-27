@@ -1,0 +1,7 @@
+A new look, with Material 3 Expressive: rows in blocks, shaped logos and a wavy countdown.
+
+- Copying a code turns its row green and says when the clipboard is cleared.
+- Long press an account and choose "Show large" for a big code.
+- The + button opens into scan, type or import.
+- Paste your 24 words with one button.
+- Settings show the sync state first.

@@ -3,14 +3,21 @@
 
 package com.qtekfun.ultimateotp.ui.sync
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -18,10 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -43,9 +52,10 @@ import com.qtekfun.ultimateotp.ui.components.LocalNetworkAccessPrompt
 import com.qtekfun.ultimateotp.ui.components.PasswordField
 import com.qtekfun.ultimateotp.ui.components.StepHeader
 import com.qtekfun.ultimateotp.ui.components.rememberRetainedText
+import com.qtekfun.ultimateotp.ui.theme.Space
+import com.qtekfun.ultimateotp.util.logUnexpected
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,7 +63,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
 
-/** The login steps of decision 13: email, emailed code, password. */
+/** The login steps of decisions 13 and 26: email, emailed code, password, recovery words. */
 sealed interface LoginStep {
     /** [wrongPassword]: the previous attempt failed; the emailed code works once, so start again. */
     data class Email(
@@ -69,6 +79,13 @@ sealed interface LoginStep {
     data class Password(
         val ticket: EmailLogin.Ticket,
         val wrongPassword: Boolean = false,
+    ) : LoginStep
+
+    /** Logged in; the 24 words open the vault. [wrongWords]: try again, the login is still good. */
+    data class Words(
+        val ticket: EmailLogin.Ticket,
+        val wrongWords: Boolean = false,
+        val problem: AccountProblem? = null,
     ) : LoginStep
 
     data object Working : LoginStep
@@ -93,6 +110,7 @@ class LoginViewModel
         private val _step = MutableStateFlow<LoginStep>(LoginStep.Email())
         val step: StateFlow<LoginStep> = _step.asStateFlow()
 
+        @Suppress("TooGenericExceptionCaught") // Whatever it is, the app says so and goes on; it is logged.
         private fun go(
             block: suspend () -> LoginStep,
             onWrong: (() -> LoginStep)? = null,
@@ -112,8 +130,9 @@ class LoginViewModel
                     LoginStep.Failed(unavailable = false)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // A bug or a full disk: the login step fails visibly, the app stays alive.
+                    logUnexpected(e)
                     LoginStep.Failed(unavailable = false, problem = AccountProblem.Unexpected)
                 }
         }
@@ -143,16 +162,43 @@ class LoginViewModel
             // Preflighted inside: the Keystore is checked before the SRP session is used up, so
             // declining the prompt puts the person back at the password with the code still valid.
             when (gate.run { login.complete(step.ticket, password, label) }) {
-                is GateResult.Done -> {
-                    controller.refresh()
-                    LoginStep.Done
-                }
-
-                else -> {
-                    step
-                }
+                is GateResult.Done -> LoginStep.Words(step.ticket)
+                else -> step
             }
         }) { LoginStep.Email(wrongPassword = true) }
+
+        @Suppress("TooGenericExceptionCaught") // Whatever it is, the app says so and goes on; it is logged.
+        fun unlock(
+            step: LoginStep.Words,
+            words: String,
+        ) = viewModelScope.launch {
+            _step.value = LoginStep.Working
+            _step.value =
+                try {
+                    when (gate.run { login.unlock(step.ticket, words) }) {
+                        is GateResult.Done -> {
+                            controller.refresh()
+                            LoginStep.Done
+                        }
+
+                        else -> {
+                            step
+                        }
+                    }
+                } catch (_: CryptoException) {
+                    step.copy(wrongWords = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiException) {
+                    // From here on the login itself is still good: say what happened and keep the step.
+                    step.copy(wrongWords = false, problem = AccountProblem.of(e))
+                } catch (_: IOException) {
+                    step.copy(wrongWords = false, problem = AccountProblem.Network)
+                } catch (e: Exception) {
+                    logUnexpected(e)
+                    step.copy(wrongWords = false, problem = AccountProblem.Unexpected)
+                }
+        }
 
         fun restart() {
             _step.value = LoginStep.Email()
@@ -164,13 +210,17 @@ class LoginViewModel
     }
 
 private const val CODE_LENGTH = 6
-private const val STEPS = 3
+private const val STEPS = 4
+private const val WORDS = 24
+private val BLANKS = Regex("\\s+")
+private const val PASSWORD_STEP = 3
 
 private fun position(step: LoginStep): Int? =
     when (step) {
         is LoginStep.Email, is LoginStep.Failed -> 1
         is LoginStep.Code -> 2
-        is LoginStep.Password, LoginStep.Done -> STEPS
+        is LoginStep.Password -> PASSWORD_STEP
+        is LoginStep.Words, LoginStep.Done -> STEPS
         LoginStep.Working -> null
     }
 
@@ -191,11 +241,12 @@ fun LoginScreen(
         onVerify = { s, code -> model.verify(s, code) },
         onResend = { model.resend(it) },
         onPassword = { s, password -> model.complete(s, password, label) },
+        onWords = { s, words -> model.unlock(s, words) },
         onRestart = model::restart,
     )
 }
 
-/** The log-in screen, stateless: email, emailed code, password, with a progress bar. */
+/** The log-in screen, stateless: email, emailed code, password, recovery words, with a progress bar. */
 @Composable
 fun LoginContent(
     step: LoginStep,
@@ -205,6 +256,7 @@ fun LoginContent(
     onVerify: (LoginStep.Code, String) -> Unit,
     onResend: (LoginStep.Code) -> Unit,
     onPassword: (LoginStep.Password, String) -> Unit,
+    onWords: (LoginStep.Words, String) -> Unit,
     onRestart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -223,6 +275,10 @@ fun LoginContent(
 
             is LoginStep.Password -> {
                 PasswordStep(step) { onPassword(step, it) }
+            }
+
+            is LoginStep.Words -> {
+                WordsStep(step) { onWords(step, it) }
             }
 
             LoginStep.Working -> {
@@ -327,5 +383,49 @@ private fun PasswordStep(
     }
     Button(enabled = password.isNotEmpty(), onClick = { onPassword(password) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Text(stringResource(R.string.sign_in))
+    }
+}
+
+@Composable
+private fun WordsStep(
+    step: LoginStep.Words,
+    onWords: (String) -> Unit,
+) {
+    var words by rememberRetainedText("login-words")
+    val count = words.split(BLANKS).count { it.isNotEmpty() }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    StepHeader(Icons.Filled.Key, stringResource(R.string.login_words_title), stringResource(R.string.login_words_body))
+    OutlinedTextField(
+        words,
+        { words = it },
+        label = { Text(stringResource(R.string.recovery_words)) },
+        isError = step.wrongWords,
+        supportingText = if (step.wrongWords) ({ Text(stringResource(R.string.wrong_words)) }) else null,
+        minLines = 4,
+        shape = MaterialTheme.shapes.medium,
+        // No suggestions: the keyboard must not learn the words.
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+        Text(
+            stringResource(R.string.words_count, count, WORDS),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalButton(onClick = {
+            scope.launch {
+                val clip = clipboard.getClipEntry()?.clipData
+                if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.let { words = it.toString() }
+            }
+        }) {
+            Icon(Icons.Filled.ContentPaste, contentDescription = null)
+            Text(stringResource(R.string.paste), modifier = Modifier.padding(start = Space.Sm))
+        }
+    }
+    step.problem?.let { Callout(accountProblemText(it), kind = CalloutKind.ERROR) }
+    Button(enabled = count == WORDS, onClick = { onWords(words) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.open_my_codes))
     }
 }

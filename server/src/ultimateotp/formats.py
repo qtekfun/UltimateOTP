@@ -1,16 +1,16 @@
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sizes of the opaque values, from docs/crypto-format.md v1 §12 (branch feat/android).
+"""Sizes of the opaque values, from docs/crypto-format.md v2 §12.
 
 The server never looks inside these values; checking their length catches client bugs and keeps
 garbage out of the database. A new client format version changes this module only.
 """
 
 KDF_PARAMS_BYTES = (29,)
-# A kind 1 wrap alone, or kind 1 followed by kind 3 (crypto-format §4.2).
-PASSWORD_WRAP_BYTES = (73, 146)
 RECOVERY_WRAP_BYTES = (73,)
-SEALED_VAULT_KEY_BYTES = (123,)
+# X-Wing public key (ML-KEM-768 and X25519), and the vault key sealed to one (§5.3).
+KEM_PUBLIC_KEY_BYTES = (1216,)
+SEALED_VAULT_KEY_BYTES = (1193,)
 # u8 version || u32be key_epoch || nonce[24] || AEAD of 256-byte buckets (16-byte tag).
 BLOB_OVERHEAD = 1 + 4 + 24 + 16
 BLOB_BUCKET = 256

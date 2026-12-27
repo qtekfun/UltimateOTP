@@ -74,7 +74,7 @@ def _rotation(
     device_keys = []
     for dev in devices:
         assert dev.device_id is not None
-        sealed = seal_for(dev.x25519, new_key, vault.account_id, 2)
+        sealed = seal_for(dev.kem, new_key, vault.account_id, 2)
         device_keys.append(
             {
                 "device_id": dev.device_id,
@@ -93,8 +93,12 @@ def _rotation(
         },
         "upserts": upserts,
         "deletes": [],
-        "keys": rotated.key_bundle(PASSWORD, secrets.token_bytes(32)),
+        "keys": rotated.key_bundle(PASSWORD, secrets.token_bytes(32), with_srp=False),
         "device_keys": device_keys,
+        "roster_signature": a.sign(
+            signing.roster_message(vault.account_id, 2, [str(d.device_id) for d in devices])
+        ),
+        "reauth": {"srp": a.reauth_srp(PASSWORD)[1]},
     }
 
 
@@ -119,7 +123,7 @@ def test_rotation_after_revocation(
     keys_b = b.get("/otp/v1/account/keys").json()
     assert keys_b["key_epoch"] == 2
     sealed = b64.decode(keys_b["device_key"]["sealed_vault_key"])
-    assert open_grant(b.box_key, sealed, vault.account_id, 2) == new_key
+    assert open_grant(b.kem_key, sealed, vault.account_id, 2) == new_key
     items = b.get("/otp/v1/vault?since=0").json()["items"]
     fresh = Vault(account_id=vault.account_id, vault_key=new_key, key_epoch=2)
     assert all(
@@ -130,6 +134,62 @@ def test_rotation_after_revocation(
         "version_conflict",
         "key_epoch_conflict",
     }
+
+
+def test_rotation_needs_a_fresh_proof(bootstrapped: Bootstrapped) -> None:
+    """A stolen unlocked phone alone cannot re-key everyone and wipe the history."""
+    a, vault = bootstrapped.device, bootstrapped.vault
+    a.commit(vault, {new_item_id(): ITEM})
+    payload = _rotation(bootstrapped, [a], vault, secrets.token_bytes(32))
+    bare = {k: v for k, v in payload.items() if k != "reauth"}
+    refused = a.post("/otp/v1/vault/rotate", bare)
+    assert (refused.status_code, refused.json()["code"]) == (403, "reauth_required")
+    wrong = payload | {"reauth": {"srp": a.reauth_srp(PASSWORD, tamper=True)[1]}}
+    refused = a.post("/otp/v1/vault/rotate", wrong)
+    assert (refused.status_code, refused.json()["code"]) == (401, "srp_failed")
+    assert a.get("/otp/v1/account/keys").json()["key_epoch"] == 1
+    assert a.get("/otp/v1/vault/history").json()["versions"], "nothing was wiped"
+    assert a.post("/otp/v1/vault/rotate", payload).status_code == 200
+
+
+def test_rotation_publishes_the_signed_list_of_devices(
+    server: Server, lan: TestClient, bootstrapped: Bootstrapped
+) -> None:
+    a, vault = bootstrapped.device, bootstrapped.vault
+    b = second_device(server, lan, bootstrapped)
+    a.commit(vault, {new_item_id(): ITEM})
+    assert b.get("/otp/v1/account/keys").json()["roster"] is None
+    payload = _rotation(bootstrapped, [a, b], vault, secrets.token_bytes(32))
+    forged = payload | {"roster_signature": a.sign(b"another list")}
+    assert a.post("/otp/v1/vault/rotate", forged).json()["code"] == "invalid_roster_signature"
+    payload["reauth"] = {"srp": a.reauth_srp(PASSWORD)[1]}  # the first proof was used up
+    assert a.post("/otp/v1/vault/rotate", payload).status_code == 200
+    roster = b.get("/otp/v1/account/keys").json()["roster"]
+    assert roster == {
+        "key_epoch": 2,
+        "device_ids": sorted([str(a.device_id), str(b.device_id)]),
+        "signed_by": a.device_id,
+        "signature": payload["roster_signature"],
+    }
+    message = signing.roster_message(vault.account_id, 2, roster["device_ids"])
+    assert signing.verify(a.ed25519, message, roster["signature"])
+
+
+def test_what_a_revoked_device_handed_out_stops_working(
+    server: Server, lan: TestClient, bootstrapped: Bootstrapped
+) -> None:
+    a = bootstrapped.device
+    b = second_device(server, lan, bootstrapped)
+    c = second_device(server, lan, bootstrapped)
+    tokens = {d: d.post("/otp/v1/enrollment-tokens").json()["token"] for d in (a, b, c)}
+    pairings = {d: d.post("/otp/v1/pairings").json() for d in (a, b)}
+    a.post(f"/otp/v1/devices/{b.device_id}/revoke")
+    assert Device(lan).enroll(tokens[b]).json()["code"] == "invalid_token"
+    assert a.get(f"/otp/v1/pairings/{pairings[b]['pairing_id']}").status_code == 404
+    assert a.get(f"/otp/v1/pairings/{pairings[a]['pairing_id']}").status_code == 200
+    assert a.post("/otp/v1/devices/revoke-others").status_code == 200
+    assert Device(lan).enroll(tokens[c]).json()["code"] == "invalid_token"
+    assert Device(lan).enroll(tokens[a]).status_code == 201
 
 
 def test_rotation_must_cover_every_active_device(
@@ -173,3 +233,14 @@ def test_rotation_epoch_must_be_next(bootstrapped: Bootstrapped) -> None:
     payload = _rotation(bootstrapped, [a], vault, secrets.token_bytes(32))
     payload["new_key_epoch"] = 3
     assert a.post("/otp/v1/vault/rotate", payload).json()["code"] == "key_epoch_conflict"
+
+
+def test_a_rotation_cannot_change_the_password(bootstrapped: Bootstrapped) -> None:
+    """The proof of `PUT /account/keys` cannot be skipped by rotating."""
+    a, vault = bootstrapped.device, bootstrapped.vault
+    a.commit(vault, {new_item_id(): ITEM})
+    payload = _rotation(bootstrapped, [a], vault, secrets.token_bytes(32))
+    payload["keys"] = vault.key_bundle("stolen", secrets.token_bytes(32))
+    response = a.post("/otp/v1/vault/rotate", payload)
+    assert response.status_code == 400
+    assert "password" in response.json()["detail"]

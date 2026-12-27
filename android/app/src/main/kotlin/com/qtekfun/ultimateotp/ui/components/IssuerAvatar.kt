@@ -4,11 +4,11 @@
 package com.qtekfun.ultimateotp.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material3.Icon
@@ -20,23 +20,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.qtekfun.ultimateotp.ui.icons.CustomIcon
 import com.qtekfun.ultimateotp.ui.icons.IssuerIcons
 import com.qtekfun.ultimateotp.ui.icons.IssuerVisual
 
-private const val TILE_RADIUS = 0.3f
-private const val GLYPH_SHARE = 0.54f
+private const val GLYPH_SHARE = 0.5f
 private const val LETTER_SHARE = 0.46f
 private const val LIGHT_BRAND = 0.55f
 private const val DARK_BRAND = 0.04f
 
 /**
- * The logo of an account's issuer: a bundled brand mark on the brand colour, or a coloured letter.
+ * The logo of an account's issuer: the image chosen for it, a bundled brand mark on the brand colour, or a coloured letter,
+ * on a shape that is always the same for the same issuer.
  * Decorative (the card carries the name), so it has no content description.
  */
 @Composable
@@ -47,8 +50,19 @@ fun IssuerAvatar(
     iconKey: String? = null,
     size: Dp = 48.dp,
 ) {
+    val custom = remember(iconKey) { CustomIcon.bitmap(iconKey)?.asImageBitmap() }
+    if (custom != null) {
+        // White behind it: most logos with a transparent background are made for a light page.
+        Image(
+            custom,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.size(size).clip(avatarShape(issuer.ifBlank { label })).background(Color.White),
+        )
+        return
+    }
     val visual = remember(issuer, label, iconKey) { IssuerIcons.visualFor(issuer, label, iconKey) }
-    val shape = RoundedCornerShape(size * TILE_RADIUS)
+    val shape = avatarShape(issuer.ifBlank { label })
     if (issuer.isBlank() && label.isBlank() && iconKey == null) {
         // Nothing typed yet: a neutral tile with a key, not a letter on a random colour.
         Box(

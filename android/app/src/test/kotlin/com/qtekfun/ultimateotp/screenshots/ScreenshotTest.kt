@@ -21,7 +21,6 @@ import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 import com.qtekfun.ultimateotp.features.TrashContent
 import com.qtekfun.ultimateotp.ui.add.AddContent
 import com.qtekfun.ultimateotp.ui.codes.AddMode
-import com.qtekfun.ultimateotp.ui.codes.AddSheetContent
 import com.qtekfun.ultimateotp.ui.codes.CodesActions
 import com.qtekfun.ultimateotp.ui.codes.CodesContent
 import com.qtekfun.ultimateotp.ui.codes.CodesUi
@@ -29,6 +28,7 @@ import com.qtekfun.ultimateotp.ui.codes.ItemMenuContent
 import com.qtekfun.ultimateotp.ui.codes.SyncIndicator
 import com.qtekfun.ultimateotp.ui.components.currentWidthClass
 import com.qtekfun.ultimateotp.ui.edit.EditContent
+import com.qtekfun.ultimateotp.ui.edit.IconPickerContent
 import com.qtekfun.ultimateotp.ui.lock.LockContent
 import com.qtekfun.ultimateotp.ui.lock.WelcomeContent
 import com.qtekfun.ultimateotp.ui.settings.SettingsActions
@@ -136,23 +136,27 @@ class ScreenshotTest(
     @Test fun codesCopied() =
         shot(
             "codes-copied",
-            codes(ui = CodesUi(copiedId = Fixtures.items[2].id, selectedId = Fixtures.items[2].id, sync = SyncIndicator.SYNCED)),
+            codes(
+                ui =
+                    CodesUi(
+                        copiedId = Fixtures.items[2].id,
+                        clearsAfter = "30 s",
+                        selectedId = Fixtures.items[2].id,
+                        sync = SyncIndicator.SYNCED,
+                    ),
+            ),
         )
 
-    @Test fun addSheet() =
-        shot("add-sheet") {
-            Box(Modifier.fillMaxSize()) {
-                codes(ui = CodesUi(sync = SyncIndicator.SYNCED))()
-                SheetOver { AddSheetContent(onChoose = {}) }
-            }
-        }
+    @Test fun addMenu() = shot("add-menu", codes(ui = CodesUi(addMenu = true, sync = SyncIndicator.SYNCED)))
+
+    @Test fun codeDetail() = shot("code-detail", codes(ui = CodesUi(detailId = Fixtures.items[2].id, sync = SyncIndicator.SYNCED)))
 
     @Test fun itemMenu() =
         shot("item-menu") {
             Box(Modifier.fillMaxSize()) {
                 codes()()
                 SheetOver {
-                    ItemMenuContent(Fixtures.items[7], onEdit = {}, onPin = {}, onTags = {}, onNext = {}, onDelete = {})
+                    ItemMenuContent(Fixtures.items[7], onDetail = {}, onEdit = {}, onPin = {}, onTags = {}, onNext = {}, onDelete = {})
                 }
             }
         }
@@ -184,6 +188,14 @@ class ScreenshotTest(
     }
 
     @Test fun edit() = shot("edit") { EditContent(Fixtures.items[0], onSave = {}, onDelete = {}, onBack = {}) }
+
+    @Test fun iconPicker() =
+        shot("icon-picker") {
+            Box(Modifier.fillMaxSize()) {
+                EditContent(Fixtures.items[7], onSave = {}, onDelete = {}, onBack = {})
+                SheetOver { IconPickerContent(onImage = {}, onAutomatic = {}, onLogo = {}) }
+            }
+        }
 
     @Test fun welcome() = shot("welcome") { WelcomeContent(onChoice = {}, widthClass = currentWidthClass()) }
 
@@ -229,6 +241,8 @@ class ScreenshotTest(
         shot("settings") {
             SettingsContent(
                 settings = Settings(),
+                sync = SyncIndicator.SYNCED,
+                server = "https://otp.example.org",
                 statusText = null,
                 version = "0.2.0",
                 language = "",
@@ -272,6 +286,7 @@ class ScreenshotTest(
             onVerify = { _, _ -> },
             onResend = {},
             onPassword = { _, _ -> },
+            onWords = { _, _ -> },
             onRestart = {},
         )
     }

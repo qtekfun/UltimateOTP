@@ -38,7 +38,20 @@ def test_metrics_only_for_metrics_networks(server: Server, bootstrapped: Bootstr
 def test_server_info_is_public(server: Server) -> None:
     with server.client(("203.0.113.9", 1)) as client:
         info = client.get("/otp/v1/server-info").json()
-    assert info["api_version"] == "1.3.0"
+    assert info["api_version"] == "2.1.0"
     assert info["history_retention_days"] == 30
     assert info["languages"] == ["en", "es"]
     assert isinstance(info["server_time"], int)
+
+
+def test_every_answer_forbids_content_sniffing(server: Server) -> None:
+    with server.client() as client:
+        answers = [
+            client.get("/healthz"),
+            client.get("/otp/v1/server-info"),
+            client.get("/nowhere"),
+            client.get("/otp/v1/sessions"),
+            client.post("/otp/v1/signup", content=b"x" * (server.settings.max_body_bytes + 1)),
+        ]
+    assert [a.status_code for a in answers] == [200, 200, 404, 401, 413]
+    assert {a.headers.get("x-content-type-options") for a in answers} == {"nosniff"}

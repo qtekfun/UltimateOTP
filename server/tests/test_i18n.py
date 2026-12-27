@@ -175,7 +175,7 @@ def test_signup_sends_in_the_requested_language_and_remembers_it(make_mail: Any)
                 "lang": "es",
                 "device": {
                     "ed25519_public_key": device.ed25519,
-                    "x25519_public_key": device.x25519,
+                    "kem_public_key": device.kem,
                     "label": "Móvil",
                 },
                 "keys": vault.key_bundle(PASSWORD, secrets.token_bytes(32)),

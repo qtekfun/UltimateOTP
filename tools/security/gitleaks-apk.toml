@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 UltimateOTP contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# gitleaks inside the built APK (tools/security/scan-apk.sh): only credentials of a known format. The
+# generic rule guesses from names and entropy, which compiled code is full of.
+title = "UltimateOTP APK"
+
+[extend]
+useDefault = true
+disabledRules = ["generic-api-key"]

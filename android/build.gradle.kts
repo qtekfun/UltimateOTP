@@ -1,6 +1,16 @@
 // SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+buildscript {
+    dependencies {
+        constraints {
+            libs.bundles.patched
+                .get()
+                .forEach { add("classpath", "${it.module}:${it.versionConstraint.requiredVersion}") }
+        }
+    }
+}
+
 // The plugins are put on the build classpath here, once, and applied by the convention plugins
 // of build-logic (uotp.android.application, uotp.android.library, uotp.jvm.library).
 plugins {
@@ -18,6 +28,8 @@ plugins {
     alias(libs.plugins.kover) apply false
     alias(libs.plugins.ktlint)
 }
+
+apply(from = "gradle/patched.gradle.kts")
 
 // The root build scripts (settings and this file) are linted too.
 ktlint {

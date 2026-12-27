@@ -1,0 +1,5 @@
+Stronger encryption, ready for quantum computers. The server only keeps data it cannot open.
+
+The password now only signs you in. On a new phone your codes open with a QR code from another device or with your 24 words. If you lose every device and the words, the codes are lost.
+
+Accounts made before this version must be created again. The codes on your phone stay.
