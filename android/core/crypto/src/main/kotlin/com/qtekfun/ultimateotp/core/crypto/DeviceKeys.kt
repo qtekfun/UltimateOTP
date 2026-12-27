@@ -3,9 +3,6 @@
 
 package com.qtekfun.ultimateotp.core.crypto
 
-import com.ionspin.kotlin.crypto.signature.InvalidSignatureException
-import com.ionspin.kotlin.crypto.signature.Signature
-
 /**
  * A device's two key pairs (crypto-format.md §5.1): Ed25519 to sign and X-Wing (post-quantum hybrid) to
  * receive the vault key. The secret halves are wrapped by the Android
@@ -22,7 +19,7 @@ class DeviceKeys(
 
     fun sign(message: ByteArray): ByteArray {
         Sodium.init()
-        return Signature.detached(message.asUByteArray(), ed25519Secret.asUByteArray()).asByteArray()
+        return LibSodium.sign(message, ed25519Secret)
     }
 
     fun signB64u(message: ByteArray): String = B64u.encode(sign(message))
@@ -46,9 +43,9 @@ class DeviceKeys(
 
         fun generate(): DeviceKeys {
             Sodium.init()
-            val sign = Signature.keypair()
+            val (public, secret) = LibSodium.signKeypair()
             val seed = Sodium.random(XWing.SEED_BYTES)
-            return DeviceKeys(sign.publicKey.asByteArray(), sign.secretKey.asByteArray(), XWing.publicKey(seed), seed)
+            return DeviceKeys(public, secret, XWing.publicKey(seed), seed)
         }
 
         /** Rebuilds the keys from [exportSecrets] (public halves are derived). */
@@ -66,8 +63,7 @@ class DeviceKeys(
         ): DeviceKeys {
             Sodium.init()
             require(edSeed.size == ED_SEED_BYTES) { "seed must be 32 bytes" }
-            val sign = Signature.seedKeypair(edSeed.asUByteArray())
-            return fromParts(sign.secretKey.asByteArray(), kemSeed.copyOf())
+            return fromParts(LibSodium.signSecretFromSeed(edSeed), kemSeed.copyOf())
         }
 
         private fun fromParts(
@@ -75,7 +71,7 @@ class DeviceKeys(
             kemSeed: ByteArray,
         ): DeviceKeys {
             Sodium.init()
-            val edPublic = Signature.ed25519SkToPk(edSecret.asUByteArray()).asByteArray()
+            val edPublic = LibSodium.signPublicOf(edSecret)
             return DeviceKeys(edPublic, edSecret, XWing.publicKey(kemSeed), kemSeed)
         }
     }
@@ -90,12 +86,7 @@ object Ed25519 {
     ): Boolean {
         Sodium.init()
         if (publicKey.size != DeviceKeys.PUBLIC_BYTES || signature.size != DeviceKeys.SIGNATURE_BYTES) return false
-        return try {
-            Signature.verifyDetached(signature.asUByteArray(), message.asUByteArray(), publicKey.asUByteArray())
-            true
-        } catch (_: InvalidSignatureException) {
-            false
-        }
+        return LibSodium.verify(signature, message, publicKey)
     }
 
     fun verifyB64u(

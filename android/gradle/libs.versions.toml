@@ -21,10 +21,10 @@ datastore = "1.2.1"
 biometric = "1.1.0"
 camerax = "1.6.2"
 zxing = "3.5.4"
-libsodium = "0.9.5"
-# Compile-time only (PasswordKdf); the runtime JNA is the one the libsodium bindings bring.
+# The official libsodium, built by github.com/qtekfun/ultimate-sodium. A workflow proposes its new versions.
+sodium = "1.0.23-2"
 jna = "5.19.1"
-# X-Wing only (docs/crypto-format.md): the libsodium of the bindings has no post-quantum KEM.
+# X-Wing only (docs/crypto-format.md): Bouncy Castle was chosen when libsodium had no post-quantum KEM.
 bouncycastle = "1.87"
 okhttp = "5.5.1"
 kotlinxSerialization = "1.13.0"
@@ -75,7 +75,8 @@ room-compiler = { group = "androidx.room3", name = "room3-compiler", version.ref
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
-libsodium-bindings = { group = "com.ionspin.kotlin", name = "multiplatform-crypto-libsodium-bindings", version.ref = "libsodium" }
+sodium-android = { group = "com.qtekfun.sodium", name = "sodium-android", version.ref = "sodium" }
+sodium-jvm = { group = "com.qtekfun.sodium", name = "sodium-jvm", version.ref = "sodium" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }

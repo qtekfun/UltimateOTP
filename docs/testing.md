@@ -20,7 +20,7 @@ seen to pass.
 | 4 | Android unit tests (JUnit 5) | `android/core/*/src/test` | `./gradlew check`; CI `android` | Crypto against vectors, OTP against RFCs, merge, codec, sync engine against `FakeUotpServer` | Minified code, native libraries of a real ABI, a real server |
 | 5 | Android property tests (kotest) | `*PropertiesTest`, `PasswordKdfLadderTest`, `ItemCipherPropertiesTest` | same | The same code over random secrets/times/items; the KDF ladder over every memory figure | Same as 4 |
 | 6 | Robolectric Compose tests | `android/app/src/test/.../ui` | same | Screens and view models tapped through with real crypto against the fake server, at the cover (411 dp) and inner (791 dp) window sizes, across a recreate; the lapsed-authentication paths (`ExpiredAuthenticationTest`: prompt, cancel, success, key invalidated, at first run, unlock, sign-up and login) | Real window sizes, real Keystore, R8, a real Activity from the launcher |
-| 7 | R8 mapping check | `verifyMinifiedBuild` in `android/app/build.gradle.kts`, part of `check` | same, runs R8 once | Names reached by reflection (JNA, ionspin, Room `_Impl`, activity, application) kept their names; serializers and engine classes were not removed | That the minified app *behaves*: only that those names exist |
+| 7 | R8 mapping check | `verifyMinifiedBuild` in `android/app/build.gradle.kts`, part of `check` | same, runs R8 once | Names reached by reflection (JNA, Room `_Impl`, activity, application) kept their names; serializers and engine classes were not removed | That the minified app *behaves*: only that those names exist |
 | 8 | Contract test | `RealServerContractTest` in `:core:sync` (tag `contract`) | `./gradlew :core:sync:contractTest`; CI `contract` | The Android sync engine against the real Python server over HTTP: sign-up, login on a second device with the password and the 24 words, pairing by QR code, live events, revocation, clock skew, lockout, CLI-minted token + recovery words | Production TLS/proxy, a real email relay |
 | 9 | Device suite | `android/app/src/androidTest` + `.github/scripts/device-tests.sh` | CI `device` (emulator, KVM) | The **minified release build** starts, signs up against a real server, logs in again from a fresh install, works offline; Argon2id at the maximum step on a real native library | See "Known gaps" |
 | 10 | Test guard | `android/config/testguard` | every module's unit tests | No `@Test` method returns a value (JUnit would skip it silently); no test is disabled without `KNOWN BUG` | Tests that pass for the wrong reason in other ways |
@@ -140,9 +140,8 @@ with 1.5x headroom.
   unreadable by a client that enforces the limit), and reproduces PyNaCl's key for the same inputs.
   A device whose ladder starts elsewhere opens what another device wrote, because the reader uses
   the stored parameters, never its own ladder.
-* **32-bit.** libsodium's `crypto_pwhash` takes `size_t memlimit`. The ionspin bindings pass a
-  64-bit integer, which on `armeabi-v7a`/`x86` shifts the following arguments; `PasswordKdf` calls
-  the function through JNA with `NativeLong` instead (4 bytes there). The test asserts every rung
+* **32-bit.** libsodium's `crypto_pwhash` takes `size_t memlimit`. `LibSodium` passes a
+  `NativeLong` (4 bytes on `armeabi-v7a`/`x86`): a 64-bit integer there would shift the following arguments. The test asserts every rung
   fits a signed 32-bit `NativeLong`, so a ladder edit above 2 GiB fails on the JVM. The APK ships
   all four ABIs. What no test here shows is a 1 GiB allocation inside a 32-bit process's address
   space on a phone; the experimental `x86 / API 30` CI entry runs the same Argon2id test on a
@@ -207,7 +206,7 @@ device, and the device log may show something else (see "Known gaps").
 
 Not bugs, but worth a decision: `Merge.resolve` is not symmetric when two writes carry the same
 `updated` and `updatedBy` (the remote side wins whichever is "local"); R8's own keep rules in
-`proguard-rules.pro` for JNA and ionspin changed nothing in the mapping when removed, because the
+`proguard-rules.pro` for JNA changed nothing in the mapping when removed, because the
 libraries' consumer rules already keep them (the mapping check shows names only, not behaviour).
 
 ## Known gaps: what still needs a real phone

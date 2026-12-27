@@ -63,7 +63,6 @@ internal fun Project.configureAndroid(android: CommonExtension) {
         }
     }
 
-    useJvmLibsodiumInUnitTests()
     android.sourceSets
         .getByName("test")
         .kotlin.directories
@@ -80,22 +79,13 @@ internal fun Project.configureAndroid(android: CommonExtension) {
 }
 
 /**
- * Local unit tests (JVM, Robolectric) cannot load the Android `libsodium.so` of the bindings'
- * Android variant: swap it for the JVM variant, which bundles libsodium for the host, on every
- * unit-test runtime classpath. Compilation still sees the same API.
+ * Unit tests run on a computer: they need the JNA and the libsodium made for it (crypto-format.md §1.3). Every module
+ * has them, because most reach `:core:crypto` in the end.
  */
-private fun Project.useJvmLibsodiumInUnitTests() {
-    val jvmBindings =
-        libs.findLibrary("libsodium-bindings").get().map {
-            "${it.module.group}:${it.module.name}-jvm:${it.versionConstraint.requiredVersion}"
-        }
-    configurations.configureEach {
-        if (name.endsWith("UnitTestRuntimeClasspath")) {
-            exclude(mapOf("group" to "com.ionspin.kotlin", "module" to "multiplatform-crypto-libsodium-bindings-android"))
-            exclude(mapOf("group" to "com.ionspin.kotlin", "module" to "multiplatform-crypto-libsodium-bindings-android-debug"))
-        }
-    }
-    dependencies.add("testRuntimeOnly", jvmBindings)
+internal fun Project.useNativeLibrariesInUnitTests() {
+    dependencies.add("testRuntimeOnly", libs.findLibrary("jna").get())
+    val sodium = libs.findLibrary("sodium-jvm").get().map { "${it.module}:${it.versionConstraint.requiredVersion}@jar" }
+    dependencies.add("testRuntimeOnly", sodium)
 }
 
 /**

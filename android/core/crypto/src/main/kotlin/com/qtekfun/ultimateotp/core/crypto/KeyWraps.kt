@@ -3,8 +3,6 @@
 
 package com.qtekfun.ultimateotp.core.crypto
 
-import com.ionspin.kotlin.crypto.kdf.Kdf
-
 /**
  * The wrap kinds of crypto-format.md §4.2. Codes 1 and 3 were the vault key and the recovery key under the password; they are retired
  * and never reused (decision 26: nothing on the server opens with the password).
@@ -66,14 +64,12 @@ object KeyWrap {
 /** Creates and opens the account's recovery wrap: the vault key under the 24 words. */
 object VaultKeyWraps {
     private const val RECOVERY_CONTEXT = "uotprcvy"
-    private const val RECOVERY_SUBKEY_ID = 1u
+    private const val RECOVERY_SUBKEY_ID = 1L
 
     /** `KEK_rk = crypto_kdf_derive_from_key(32, 1, "uotprcvy", RK)`. */
     fun recoveryKek(recoveryKey: ByteArray): ByteArray {
         Sodium.init()
-        return Kdf
-            .deriveFromKey(RECOVERY_SUBKEY_ID, PasswordKdf.KEY_BYTES, RECOVERY_CONTEXT, recoveryKey.asUByteArray())
-            .asByteArray()
+        return LibSodium.subkey(recoveryKey, RECOVERY_SUBKEY_ID, RECOVERY_CONTEXT)
     }
 
     /** The wrap of [vaultKey] of [keyEpoch] for the owner of [recoveryKey], base64url. */

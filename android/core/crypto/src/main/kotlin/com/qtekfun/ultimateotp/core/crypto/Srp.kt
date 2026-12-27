@@ -3,7 +3,6 @@
 
 package com.qtekfun.ultimateotp.core.crypto
 
-import com.ionspin.kotlin.crypto.kdf.Kdf
 import java.math.BigInteger
 import java.security.MessageDigest
 
@@ -66,16 +65,13 @@ object Srp {
     const val SALT_BYTES = 16
     private const val LOGIN_SUBKEY_BYTES = 16
     private const val LOGIN_CONTEXT = "loginctx"
-    private const val LOGIN_SUBKEY_ID = 1u
+    private const val LOGIN_SUBKEY_ID = 1L
     private const val PRIVATE_BYTES = 64
 
     /** `KDF(KEK_pw, 1, "loginctx")[0..16]`: never reveals the KEK. */
     fun loginSubkey(kekPw: ByteArray): ByteArray {
         Sodium.init()
-        return Kdf
-            .deriveFromKey(LOGIN_SUBKEY_ID, Aead.KEY_BYTES, LOGIN_CONTEXT, kekPw.asUByteArray())
-            .asByteArray()
-            .copyOf(LOGIN_SUBKEY_BYTES)
+        return LibSodium.subkey(kekPw, LOGIN_SUBKEY_ID, LOGIN_CONTEXT).copyOf(LOGIN_SUBKEY_BYTES)
     }
 
     fun setup(

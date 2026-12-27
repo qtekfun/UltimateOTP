@@ -31,13 +31,13 @@ randomized ones (§13).
 ## 1. Library choice
 
 All primitives are **libsodium** functions (the names below are libsodium's), except **X-Wing**
-(ML-KEM-768 with X25519), which libsodium 1.0.20 does not have: Android takes it from Bouncy Castle
+(ML-KEM-768 with X25519), which libsodium did not have when this format was made: Android takes it from Bouncy Castle
 1.87 (`org.bouncycastle.pqc.crypto.xwing`, MIT licence). No primitive or mode is implemented by hand in
 any client.
 
 | Client | Binding | Notes |
 |---|---|---|
-| Android (Kotlin) | `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings:0.9.5` (Apache-2.0) | libsodium 1.0.20 on Android, 1.0.19 in the JVM unit tests |
+| Android (Kotlin) | Our build of the official libsodium (ISC), through JNA | libsodium 1.0.23, see 1.3 |
 | Python (server tests, future CLI) | PyNaCl (Apache-2.0) | used to generate the vectors |
 | Web / desktop / iOS (later) | libsodium.js, sodium-native, swift-sodium | same functions, so the same bytes |
 
@@ -64,39 +64,22 @@ maintained enough to hold vault keys**.
   (1 GiB) for exports, and Ente desktop writes exports with 1 GiB; that does not fit in an
   Android app heap (typically 256-512 MiB with `largeHeap`). libsodium allocates natively.
 
-### 1.3 Why ionspin `kotlin-multiplatform-libsodium`
+### 1.3 Our own build of the official libsodium
 
-- Maintained: release `0.9.5` (Maven Central, 2025-11-22), commits until 2026-06-09, maintainer
-  answering issues in 2025-10 (https://github.com/ionspin/kotlin-multiplatform-libsodium).
-  Apache-2.0. A third-party review of 0.9.2 exists
-  (https://reneevandervelde.com/publications/expect-fun/audit-ionspin-kmp-libsodium.html).
-- It is a thin JNA wrapper over **upstream libsodium**, built from the libsodium submodule with
-  libsodium's own `dist-build` scripts. The Android `.so` files are 16 KB page aligned (checked with
-  `readelf`: `LOAD` alignment `0x4000`).
-- The Kotlin Multiplatform metadata gives a JVM variant (bundled `libsodium` for Linux, macOS,
-  Windows) and an Android variant from the same coordinate, so the same code runs in JVM unit
-  tests and on the device.
-- It exposes everything we need: `crypto_pwhash`, `crypto_aead_xchacha20poly1305_ietf_*`,
-  `crypto_secretstream_xchacha20poly1305_*`, `crypto_box_seal*`, `crypto_sign_*`,
-  `crypto_generichash`, `crypto_kdf_derive_from_key`, `sodium_pad`, `randombytes_buf`.
+[qtekfun/ultimate-sodium](https://github.com/qtekfun/ultimate-sodium) downloads the source that the author of libsodium
+signed, builds it with libsodium's own scripts, runs its tests on the four Android processors and publishes the result
+with its hash and a statement of the commit and the run that built it. It changes nothing in libsodium.
 
-Caveats, handled in code:
+- **In the app**, `sodium-android` carries `libsodium.so`. **In the JVM tests**, `sodium-jvm` carries the same version for
+  Linux x86-64. `SodiumLibraryTest` checks that the one that runs is that one, and not a libsodium of the system.
+- `LibSodium.kt` calls it through JNA: one call for each function, after checking the size of every array. It is the only
+  file that knows about native code.
+- Gradle only takes these files from that repository, nothing else from it, and only with the pinned hashes.
+- A workflow looks for new builds every day and proposes them in a pull request (`sodium-update.yml`).
 
-- The project labels itself "experimental". We only call one libsodium function per wrapper
-  call, the wrapper is isolated in `:core:crypto` (the only module that touches keys) and every
-  call is pinned by the vectors in §13, so a later swap to another binding does not change a byte.
-- **Bug found while writing this spec:** `PasswordHash.pwhash(…, password: String, …)` passes
-  `String.length` (UTF-16 code units) as the password length while JNA encodes the string as
-  UTF-8, so any non-ASCII password is truncated; it also passes `memlimit` (a C `size_t`) as a
-  64-bit integer, which breaks the call on 32-bit ARM. `:core:crypto` therefore calls
-  `crypto_pwhash` through the already loaded native library with the UTF-8 bytes, their real
-  length and a `NativeLong` memory limit. The vector `password_kdf[1]` (non-ASCII password)
-  catches a regression. To be reported upstream.
-- F-Droid: the AAR carries prebuilt `libsodium.so` and JNA's `libjnidispatch.so` from Maven
-  Central. F-Droid accepts Maven Central dependencies; the build stays reproducible because every
-  artifact is pinned by hash (`gradle/verification-metadata.xml`). If F-Droid ever requires
-  native code built from source, libsodium can be built in the F-Droid recipe (`srclibs`) with
-  the same `dist-build/android-*.sh` scripts, without changing any format.
+Until 0.8.2 the app used the ionspin bindings 0.9.5. They were left because the Android libraries of 0.9.6 did not match
+the source that their repository pointed to: they said 1.0.20 and had no function of the later versions. The formats did
+not change with the move, and the vectors of §13 are the same.
 
 ---
 
@@ -572,7 +555,7 @@ the X-Wing draft (`xwing-vectors.json`), which the generator's X-Wing reproduces
 
 | design.md | here | why |
 |---|---|---|
-| Lazysodium or Tink + Bouncy Castle | ionspin libsodium bindings | §1 |
+| Lazysodium or Tink + Bouncy Castle | our build of libsodium, through JNA | §1 |
 | Argon2id MODERATE (ops 3, 256 MiB) | sensitive (ops 4, 1 GiB) with a fallback ladder down to (16, 256 MiB) | owner decision 3 for exports; the vault KEK gets the same since it is brute-forceable from a server dump |
 | Export: age preferred | own `.uotp` container (Argon2id + secretstream) | owner decision 3 |
 | Password and recovery key both wrap VK | only the recovery key does | decision 26; rotation asks for the 24 words |

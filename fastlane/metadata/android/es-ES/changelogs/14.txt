@@ -1,0 +1,1 @@
+La librería de cifrado es ahora la libsodium oficial, compilada a la vista de todos desde el código firmado por su autor. Tus códigos, tu cuenta y tu servidor siguen igual. Es una versión de prueba.

@@ -3,9 +3,6 @@
 
 package com.qtekfun.ultimateotp.core.crypto
 
-import com.ionspin.kotlin.crypto.kdf.Kdf
-import com.ionspin.kotlin.crypto.util.LibsodiumUtil
-import com.ionspin.kotlin.crypto.util.PaddingException
 import java.nio.ByteBuffer
 import java.util.UUID
 
@@ -46,13 +43,13 @@ object ItemCipher {
     const val PAD_BLOCK = 256
     const val MAX_PADDED = 240 * PAD_BLOCK
     private const val ITEM_CONTEXT = "uotpitem"
-    private const val ITEM_SUBKEY_ID = 1u
+    private const val ITEM_SUBKEY_ID = 1L
     private const val HEADER = 1 + Int.SIZE_BYTES + Aead.NONCE_BYTES
 
     /** `K_item = KDF(VK, 1, "uotpitem")`. */
     fun itemKey(vaultKey: ByteArray): ByteArray {
         Sodium.init()
-        return Kdf.deriveFromKey(ITEM_SUBKEY_ID, Aead.KEY_BYTES, ITEM_CONTEXT, vaultKey.asUByteArray()).asByteArray()
+        return LibSodium.subkey(vaultKey, ITEM_SUBKEY_ID, ITEM_CONTEXT)
     }
 
     fun encrypt(
@@ -62,7 +59,7 @@ object ItemCipher {
         nonce: ByteArray = Sodium.random(Aead.NONCE_BYTES),
     ): ByteArray {
         Sodium.init()
-        val padded = LibsodiumUtil.pad(plaintext.asUByteArray(), PAD_BLOCK).asByteArray()
+        val padded = LibSodium.pad(plaintext, PAD_BLOCK)
         if (padded.size > MAX_PADDED) invalidFormat("item too large")
         val ct = Aead.encrypt(itemKey, nonce, padded, binding.ad())
         return ByteWriter()
@@ -92,10 +89,6 @@ object ItemCipher {
         if (r.u32() != binding.keyEpoch) throw CryptoException.AuthenticationFailed("key epoch mismatch")
         val nonce = r.bytes(Aead.NONCE_BYTES)
         val padded = Aead.decrypt(itemKey, nonce, r.rest(), binding.ad())
-        return try {
-            LibsodiumUtil.unpad(padded.asUByteArray(), PAD_BLOCK).asByteArray()
-        } catch (e: PaddingException) {
-            throw CryptoException.InvalidFormat("bad padding", e)
-        }
+        return LibSodium.unpad(padded, PAD_BLOCK) ?: invalidFormat("bad padding")
     }
 }
