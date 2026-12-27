@@ -44,6 +44,7 @@ import com.qtekfun.ultimateotp.ui.sync.SignupScreen
 import com.qtekfun.ultimateotp.ui.sync.SyncScreen
 import com.qtekfun.ultimateotp.ui.sync.deviceLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,9 +86,18 @@ class RootViewModel
 
         private var creating = false
 
-        /** Unlocks the stored vault, asking the user to authenticate if the Keystore wants it. */
+        private var unlocking: Job? = null
+
+        /**
+         * Unlocks the stored vault, asking the user to authenticate if the Keystore wants it. While
+         * an unlock is waiting for that, it asks again instead of waiting in line behind it.
+         */
         fun unlock() {
-            viewModelScope.launch { gate.attempt { vault.unlock() } }
+            if (unlocking?.isActive == true) {
+                gate.askAgain()
+            } else {
+                unlocking = viewModelScope.launch { gate.attempt { vault.unlock() } }
+            }
         }
 
         fun firstRunShown() {

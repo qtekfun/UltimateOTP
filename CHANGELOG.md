@@ -14,6 +14,16 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-27
+
+Android `versionCode` 13. Tag `v0.8.2`. The server and its API do not change.
+
+### Fixed
+
+- The unlock button could do nothing until the app was restarted. When the screen went off, the app asked for the
+  fingerprint too late, Android dropped the request without an answer, and unlocking and syncing kept waiting for it. The
+  app now asks only when it is in front, asks again if there was no answer, and the button always asks.
+
 ## [0.8.1] - 2026-12-27
 
 Android `versionCode` 12. Tag `v0.8.1`. The app does not change. If you run a server, update its image; the API and the

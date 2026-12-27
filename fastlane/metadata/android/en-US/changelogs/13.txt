@@ -1,0 +1,1 @@
+- Fixed: the unlock button could do nothing, and syncing could stop, until the app was restarted.

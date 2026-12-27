@@ -1,0 +1,1 @@
+- Arreglado: el botón de desbloquear podía no hacer nada, y la sincronización quedarse parada, hasta reiniciar la app.
