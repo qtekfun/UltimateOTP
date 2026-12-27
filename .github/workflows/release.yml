@@ -62,6 +62,15 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+      # Robolectric's Android jars, as the CI of master left them. Read only: nothing else could read
+      # a copy saved here. Without a copy, the tests download them.
+      - name: Restore Robolectric Android jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       # Unsigned: the signing secrets are not in this job.
       - name: Check and build the release APK
         working-directory: android
