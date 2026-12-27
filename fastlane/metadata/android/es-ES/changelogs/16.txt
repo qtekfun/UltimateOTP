@@ -1,0 +1,2 @@
+La app pide siempre la huella o el PIN para abrirse. Antes podía abrirse sola si acababas de desbloquear el móvil.
+Nuevo: Limpiar duplicados, en Ajustes. Las cuentas idénticas se quitan con un botón; si algo cambia, eliges cuál se queda.

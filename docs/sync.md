@@ -75,6 +75,8 @@ account state from the database on every tick and emits `vault`/`devices`/`revok
 - **Trash.** Deleting an entry in the app sets `trashed` in the item (docs/crypto-format.md §6.1)
   and syncs as a normal edit; restore clears it. After 30 days each device removes the entry for
   good (a normal deletion). "Delete forever" and "Empty trash" delete at once.
+- **Duplicates.** Cleaning them uses the trash too. The entry that stays among identical ones is the one with the
+  lowest `created`, then id, so two devices that clean before syncing keep the same one.
 - **Server history as the second net.** `GET /vault/trash` lists entries deleted for good within
   the retention; the app's trash screen can bring one back (`HistoryRecovery`): decrypt the blob with
   the item version it came with, write it as a pending change under the same id, sync.

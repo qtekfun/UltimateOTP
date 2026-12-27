@@ -30,7 +30,6 @@ import com.qtekfun.ultimateotp.core.support.diag.DiagnosticsLog
 import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 import com.qtekfun.ultimateotp.core.vault.VaultRepository
 import com.qtekfun.ultimateotp.core.vault.VaultState
-import com.qtekfun.ultimateotp.core.vault.secure.AuthenticationRequiredException
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -78,14 +77,13 @@ class AutofillAuthActivity : FragmentActivity() {
             VaultState.NONE -> return false
             VaultState.LOCKED -> Unit
         }
-        try {
-            vault.unlock()
-        } catch (_: AuthenticationRequiredException) {
+        // Asked every time, like in the app: the Keystore's window may be open only because the phone was just unlocked.
+        if (vault.asksToUnlock) {
             // BiometricPrompt ignores, without an answer, a request made while the activity is stopped.
             lifecycle.withResumed {}
             if (!prompt()) return false
-            vault.unlock()
         }
+        vault.unlock()
         return vault.state.value == VaultState.UNLOCKED
     }
 

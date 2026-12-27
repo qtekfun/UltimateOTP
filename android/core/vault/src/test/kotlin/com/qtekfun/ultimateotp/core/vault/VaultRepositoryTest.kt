@@ -332,4 +332,61 @@ class VaultRepositoryTest {
                     .autofill,
             )
         }
+
+    @Test
+    fun `identical copies go to the trash, the oldest stays, and an import does not bring them back`(): Unit =
+        runBlocking {
+            vault.create()
+            val oldest = vault.add(otp("Bank", "bob"))
+            now++
+            vault.add(otp("Bank", "bob"))
+            now++
+            val noted = vault.add(otp("Bank", "bob"), notes = "work")
+            val alone = vault.add(otp("Other", "x", "GEZDGNBVGY3TQOJQ"))
+            assertEquals(1, vault.trashIdenticalCopies())
+            assertEquals(
+                setOf(oldest.id, noted.id, alone.id),
+                vault.items
+                    .first()
+                    .map { it.id }
+                    .toSet(),
+            )
+            assertEquals(0, vault.trashIdenticalCopies())
+            assertEquals(ImportSummary(added = 0, duplicates = 1), vault.import(listOf(otp("Bank", "bob"))))
+            assertEquals(1, vault.trashed.first().size)
+        }
+
+    @Test
+    fun `keeping one of several takes the highest counter, and does nothing if one changed meanwhile`(): Unit =
+        runBlocking {
+            vault.create()
+            val hotp = otp("Bank", "bob").copy(type = OtpType.HOTP, counter = 3)
+            val a = vault.add(hotp)
+            val b = vault.add(hotp.copy(label = "Bob", counter = 9))
+            assertFalse(vault.keepOnly(a, listOf(b.copy(notes = "as shown before"))))
+            assertFalse(vault.keepOnly(a, listOf(a)))
+            assertEquals(2, vault.items.first().size)
+            assertTrue(vault.keepOnly(a, listOf(b)))
+            val left = vault.items.first().single()
+            assertEquals(a.id, left.id)
+            assertEquals(9L, left.otp.counter)
+            assertEquals(
+                b.id,
+                vault.trashed
+                    .first()
+                    .single()
+                    .id,
+            )
+        }
+
+    @Test
+    fun `an entry that makes other codes is never removed as a duplicate`(): Unit =
+        runBlocking {
+            vault.create()
+            val a = vault.add(otp("Bank", "bob"))
+            val b = vault.add(otp("Bank", "bob").copy(digits = 8))
+            assertEquals(0, vault.trashIdenticalCopies())
+            assertFalse(vault.keepOnly(a, listOf(b)))
+            assertEquals(2, vault.items.first().size)
+        }
 }

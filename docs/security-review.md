@@ -149,8 +149,9 @@ State them plainly; a reviewer should not have to discover them.
    The release build (R8, resource shrinking) is not exercised by tests, which is how the
    resource-path crash of 0.1.2 reached a release (see [CHANGELOG.md](../CHANGELOG.md)). No automated test exercises the Keystore
    path, the biometric prompts or the StrongBox fallbacks.
-4. **App lock semantics.** The Keystore key requires authentication within the last 30 seconds; after
-   that window the app asks again. Whether this is the right model for an unlocked phone, and the
+4. **App lock semantics.** The Keystore key requires authentication within the last 30 seconds, and
+   unlocking the phone counts. So opening a locked vault always shows a prompt first (`AuthGate.unlock`,
+   `AutofillAuthActivity`); that prompt is the app's own check, on top of the Keystore's. The
    behaviour on devices without a secure lock screen (the key is then created without authentication
    requirement), should be examined.
 5. **Not memory-hardened on the JVM.** Secrets exist as `ByteArray`/`String` on the heap for as long

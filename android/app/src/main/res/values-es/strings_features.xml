@@ -63,4 +63,28 @@
     <string name="yes">Sí</string>
     <string name="no">No</string>
     <string name="account_others_words">Opcional. Sin ellas se cierran las sesiones y el cambio de clave queda pendiente.</string>
+
+    <!-- Duplicados -->
+    <string name="duplicates">Limpiar duplicados</string>
+    <string name="duplicates_body">Cuentas que dan el mismo código</string>
+    <string name="duplicates_none">No hay duplicados: cada cuenta da un código distinto.</string>
+    <string name="duplicates_help">Estas cuentas dan el mismo código. Lo que quites va a la papelera y puedes restaurarlo durante 30 días.</string>
+    <string name="duplicates_identical">Idénticas</string>
+    <string name="duplicates_different">Mismo código, datos distintos: ¿cuál se queda?</string>
+    <string name="duplicates_keep">Quedarme con esta</string>
+    <string name="duplicates_empty">sin datos</string>
+    <string name="duplicates_icon_own">Elegido</string>
+    <string name="duplicates_counter">Contador</string>
+    <string name="duplicates_other_data">Tiene otros datos de una versión más nueva</string>
+    <string name="duplicates_line">%1$s: %2$s</string>
+    <plurals name="duplicates_times">
+        <item quantity="one">%1$d cuenta idéntica</item>
+        <item quantity="many">%1$d cuentas idénticas</item>
+        <item quantity="other">%1$d cuentas idénticas</item>
+    </plurals>
+    <plurals name="duplicates_clean">
+        <item quantity="one">Quitar %1$d repetida</item>
+        <item quantity="many">Quitar %1$d repetidas</item>
+        <item quantity="other">Quitar %1$d repetidas</item>
+    </plurals>
 </resources>

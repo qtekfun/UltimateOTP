@@ -84,7 +84,7 @@ class ExpiredAuthenticationTest {
 
         /** True when the key is gone, like after the screen lock was removed. */
         @Volatile var invalidated = false
-        override val requiresUserAuthentication = true
+        override var requiresUserAuthentication = true
 
         override fun put(
             name: String,
@@ -259,6 +259,39 @@ class ExpiredAuthenticationTest {
     }
 
     @Test
+    fun `an open Keystore window does not unlock the app by itself`() {
+        runBlocking { vault.create() }
+        vault.lock()
+        assertTrue(secrets.windowOpen) // the phone was unlocked, or the vault locked, a moment ago
+        val model = RootViewModel(vault, gate)
+        model.unlock()
+        waitUntilQuiet { gate.prompt.value != null || vault.state.value == VaultState.UNLOCKED }
+        assertEquals(VaultState.LOCKED, vault.state.value)
+        assertNotNull(gate.prompt.value)
+
+        val cancel = answerPrompts(confirm = false)
+        waitUntilQuiet { gate.notice.value != null }
+        assertEquals(VaultState.LOCKED, vault.state.value)
+        cancel.cancel()
+        answerPrompts(confirm = true)
+        model.unlock()
+        waitUntilQuiet { vault.state.value == VaultState.UNLOCKED }
+        noCrash()
+        assertEquals(VaultState.UNLOCKED, vault.state.value)
+    }
+
+    @Test
+    fun `a phone with no screen lock has nothing to ask for`() {
+        secrets.requiresUserAuthentication = false
+        runBlocking { vault.create() }
+        vault.lock()
+        RootViewModel(vault, gate).unlock()
+        waitUntilQuiet { vault.state.value == VaultState.UNLOCKED }
+        assertEquals(VaultState.UNLOCKED, vault.state.value)
+        assertNull(gate.prompt.value)
+    }
+
+    @Test
     fun `tapping Unlock while a dropped prompt is pending asks again`() {
         runBlocking { vault.create() }
         vault.lock()
@@ -281,6 +314,7 @@ class ExpiredAuthenticationTest {
         runBlocking { vault.create() }
         vault.lock()
         secrets.invalidated = true
+        answerPrompts(confirm = true)
         val model = RootViewModel(vault, gate)
         model.unlock()
         waitUntilQuiet { gate.notice.value != null }

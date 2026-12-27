@@ -1,0 +1,2 @@
+The app always asks for your fingerprint or PIN to open. Before, it could open by itself if you had just unlocked the phone.
+New: Clean duplicates, in Settings. Identical entries go with one button; if anything differs, you choose which one stays.

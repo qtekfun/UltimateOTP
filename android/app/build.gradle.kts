@@ -15,8 +15,8 @@ android {
 
     defaultConfig {
         applicationId = "com.qtekfun.ultimateotp"
-        versionCode = 15
-        versionName = "0.9.0-rc.2"
+        versionCode = 16
+        versionName = "0.9.0-rc.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

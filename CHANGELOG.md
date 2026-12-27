@@ -14,6 +14,25 @@ has the version of the release since 0.9.0-rc.2, and the API contract (`contract
 
 ## [Unreleased]
 
+## [0.9.0-rc.3] - 2026-12-27
+
+Android `versionCode` 16. Tag `v0.9.0-rc.3`. The server and its API do not change.
+
+### Added
+
+- **Clean duplicates**, in Settings: finds the entries that give the same code. Identical ones go with one button and the
+  oldest stays. If anything differs (name, notes, tags, icon...), the app shows it and asks which one to keep. What is
+  removed goes to the trash.
+
+### Security
+
+- The app could open without asking for the fingerprint if the phone had been unlocked, or the app used, in the last 30
+  seconds. It could even open again right after locking. Now it always asks, and so does autofill when the app is locked.
+
+### Fixed
+
+- Importing an account that was both in the list and in the trash could bring the copy in the trash back.
+
 ## [0.9.0-rc.2] - 2026-12-27
 
 Android `versionCode` 15. Tag `v0.9.0-rc.2`. The app does not change.
