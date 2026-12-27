@@ -11,6 +11,7 @@ import com.qtekfun.ultimateotp.core.importers.ImportedAccount
 import com.qtekfun.ultimateotp.core.otp.OtpParams
 import com.qtekfun.ultimateotp.core.sync.AccountState
 import com.qtekfun.ultimateotp.core.sync.SyncStore
+import com.qtekfun.ultimateotp.core.sync.model.Duplicates
 import com.qtekfun.ultimateotp.core.sync.model.ItemOrder
 import com.qtekfun.ultimateotp.core.sync.model.ItemRow
 import com.qtekfun.ultimateotp.core.sync.model.VaultCipher
@@ -47,6 +48,9 @@ class VaultRepository(
     private val json = Json { ignoreUnknownKeys = true }
     private val _state = MutableStateFlow(if (secrets.contains(VAULT_KEY)) VaultState.LOCKED else VaultState.NONE)
     val state: StateFlow<VaultState> = _state.asStateFlow()
+
+    /** True if the user must be asked to authenticate before every [unlock] (the phone has a screen lock). */
+    val asksToUnlock: Boolean get() = secrets.requiresUserAuthentication
 
     @Volatile private var cipher: VaultCipher? = null
 
@@ -180,6 +184,48 @@ class VaultRepository(
         write(item.copy(trashed = trashed, trashChanged = clock()))
     }
 
+    /**
+     * Entries that make the same codes and hold the same data: keeps the oldest of each and moves
+     * the others to the trash. Copies that differ in anything stay ([keepOnly]). @return how many moved.
+     */
+    suspend fun trashIdenticalCopies(): Int =
+        mutex.withLock {
+            val copies = Duplicates.find(activeItems()).flatMap { it.identicalCopies }
+            val now = clock()
+            dao.upsert(copies.map { ItemEntity.of(sealedRow(it.id, it.copy(trashed = true, trashChanged = now))) })
+            copies.size
+        }
+
+    /**
+     * The user chose [kept] among entries that make the same codes: [others] go to the trash. A
+     * counter-based entry takes the highest counter, so no code is used twice.
+     * @return false, changing nothing, if any of them is no longer as it was shown.
+     */
+    suspend fun keepOnly(
+        kept: VaultItem,
+        others: List<VaultItem>,
+    ): Boolean =
+        mutex.withLock {
+            val current = activeItems().associateBy { it.id }
+            val shown = others + kept
+            val asShown = shown.all { current[it.id]?.sameContent(it) == true && Duplicates.sameCode(it, kept) }
+            if (!asShown || others.any { it.id == kept.id }) return@withLock false
+            val now = clock()
+            val rows = others.map { sealedRow(it.id, current.getValue(it.id).copy(trashed = true, trashChanged = now)) }.toMutableList()
+            val counter = shown.maxOf { it.otp.counter }
+            if (counter != kept.otp.counter) {
+                val item = current.getValue(kept.id)
+                rows += sealedRow(item.id, item.copy(otp = item.otp.copy(counter = counter), updated = now, updatedBy = deviceId()))
+            }
+            dao.upsert(rows.map(ItemEntity::of))
+            true
+        }
+
+    private suspend fun activeItems(): List<VaultItem> {
+        val c = requireCipher()
+        return dao.items().mapNotNull { runCatching { c.effective(it.toRow()) }.getOrNull() }.filterNot { it.trashed }
+    }
+
     /** Removes an entry for good (no restore); a synced entry becomes a tombstone for the other devices. */
     suspend fun purge(id: UUID) =
         mutex.withLock {
@@ -225,10 +271,7 @@ class VaultRepository(
         to: Int,
     ) = mutex.withLock {
         val c = requireCipher()
-        val active =
-            ItemOrder.sorted(
-                dao.items().mapNotNull { runCatching { c.effective(it.toRow()) }.getOrNull() }.filterNot { it.trashed },
-            )
+        val active = ItemOrder.sorted(activeItems())
         val changed = ItemOrder.move(active, from, to, clock())
         val rows =
             changed.map { item ->
@@ -265,6 +308,8 @@ class VaultRepository(
                 dao
                     .items()
                     .mapNotNull { e -> runCatching { c.effective(e.toRow()) }.getOrNull() }
+                    // The last one stays in the map: an entry in use goes before its copy in the trash.
+                    .sortedByDescending { it.trashed }
                     .associateBy { dedupKey(it.otp) }
                     .toMutableMap()
             val now = clock()

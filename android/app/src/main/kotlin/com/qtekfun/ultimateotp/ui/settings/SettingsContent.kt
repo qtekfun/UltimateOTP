@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.CopyAll
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Devices
@@ -109,6 +110,7 @@ data class SettingsActions(
     val onExportPlain: () -> Unit = {},
     val onImport: () -> Unit = {},
     val onTrash: () -> Unit = {},
+    val onDuplicates: () -> Unit = {},
     val onAccount: () -> Unit = {},
     val onAutofillSettings: () -> Unit = {},
     val onAutofillAssociations: () -> Unit = {},
@@ -517,6 +519,12 @@ private fun DataGroup(
             stringResource(R.string.import_file),
             subtitle = stringResource(R.string.import_file_body),
             onClick = actions.onImport,
+        )
+        SettingsRow(
+            Icons.Filled.CopyAll,
+            stringResource(R.string.duplicates),
+            subtitle = stringResource(R.string.duplicates_body),
+            onClick = actions.onDuplicates,
         )
         SettingsRow(Icons.Filled.Delete, stringResource(R.string.trash), onClick = actions.onTrash)
     }

@@ -199,6 +199,7 @@ fun SettingsScreen(
     onSessions: () -> Unit,
     onRecoveryKey: () -> Unit,
     onTrash: () -> Unit,
+    onDuplicates: () -> Unit,
     onAccount: () -> Unit,
     onAutofillAssociations: () -> Unit,
     model: SettingsViewModel = hiltViewModel(),
@@ -256,6 +257,7 @@ fun SettingsScreen(
                 onExportPlain = { confirmPlain = true },
                 onImport = { importSource.launch(arrayOf("*/*")) },
                 onTrash = onTrash,
+                onDuplicates = onDuplicates,
                 onAccount = onAccount,
                 onAutofillSettings = {
                     val intent =

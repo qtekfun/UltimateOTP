@@ -41,6 +41,7 @@ class FeatureSettingsUiTest {
                 autofillEnabled = false,
                 actions =
                     SettingsActions(
+                        onDuplicates = { calls += "duplicates" },
                         onTrash = { calls += "trash" },
                         onAccount = { calls += "account" },
                         onAutofillSettings = { calls += "autofill" },
@@ -64,6 +65,7 @@ class FeatureSettingsUiTest {
             R.string.autofill_associations,
             R.string.autofill_enable,
             R.string.account_settings,
+            R.string.duplicates,
             R.string.trash,
             R.string.diagnostics_share,
             R.string.diagnostics_save,
@@ -72,7 +74,7 @@ class FeatureSettingsUiTest {
         ) {
             rule.onNodeWithText(string(id)).performScrollTo().performClick()
         }
-        assertEquals(listOf("associations", "autofill", "account", "trash", "share", "save", "clear"), calls)
+        assertEquals(listOf("associations", "autofill", "account", "duplicates", "trash", "share", "save", "clear"), calls)
     }
 
     @Test

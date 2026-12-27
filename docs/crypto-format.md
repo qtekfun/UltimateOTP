@@ -435,7 +435,8 @@ Old blobs kept in old backups stay readable with the old `VK` (accepted in `desi
 
 - `VK` and the device private keys are stored encrypted by an Android Keystore AES-256-GCM key
   (StrongBox when available) that requires user authentication (biometric or device
-  credential). The app lock is the Keystore authentication itself, not a UI-only gate.
+  credential). The app lock is the Keystore authentication itself, not a UI-only gate; the app also asks
+  before every unlock, because the key accepts any authentication of the last 30 s.
 - The Room database stores item blobs in the §6.2 format (ciphertext), item ids and versions,
   the pinned head and the outbox. Plaintext exists only in memory while the vault is unlocked.
 - `android:allowBackup="false"`; the window uses `FLAG_SECURE`.

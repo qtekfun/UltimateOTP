@@ -113,6 +113,23 @@ class AuthGate
         }
 
         /**
+         * Opens the locked vault with [unlock], always after a prompt made here. The Keystore alone is not
+         * enough: its 30 s window is also opened by unlocking the phone, or by the authentication before the
+         * vault was locked, and the app would then open by itself. [ask] is false only on a phone with no
+         * screen lock, where there is nothing to ask for.
+         */
+        suspend fun unlock(
+            ask: Boolean,
+            unlock: suspend () -> Unit,
+        ): GateResult<Unit> =
+            if (ask && !authenticate(authentications)) {
+                _notice.value = Notice.Cancelled
+                GateResult.Declined
+            } else {
+                attempt(unlock)
+            }
+
+        /**
          * [run], for operations with no error mapping of their own (add, edit, import, ...): any
          * other exception is reported as a [Notice.Failed] instead of ending the process.
          */

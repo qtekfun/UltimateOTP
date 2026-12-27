@@ -17,7 +17,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.qtekfun.ultimateotp.core.sync.model.Duplicates
 import com.qtekfun.ultimateotp.core.sync.model.VaultItem
+import com.qtekfun.ultimateotp.features.DuplicatesContent
 import com.qtekfun.ultimateotp.features.TrashContent
 import com.qtekfun.ultimateotp.ui.add.AddContent
 import com.qtekfun.ultimateotp.ui.codes.AddMode
@@ -48,6 +50,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 
 /** One device and look to render every screen in. */
 data class Look(
@@ -259,6 +262,26 @@ class ScreenshotTest(
                 onTrust = {},
                 onRevoke = {},
                 onBack = {},
+            )
+        }
+
+    @Test fun duplicates() =
+        shot("duplicates") {
+            val (first, second, third) = Fixtures.items
+            DuplicatesContent(
+                groups =
+                    Duplicates.find(
+                        listOf(
+                            first,
+                            first.copy(id = UUID(1L, 1L)),
+                            second,
+                            second.copy(id = UUID(1L, 2L), favorite = false, notes = "Old phone", icon = "google"),
+                            third,
+                        ),
+                    ),
+                onBack = {},
+                onClean = {},
+                onKeep = { _, _ -> },
             )
         }
 

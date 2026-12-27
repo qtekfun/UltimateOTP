@@ -63,4 +63,26 @@
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="account_others_words">Optional. Without them the devices are signed out, and changing the vault key stays pending.</string>
+
+    <!-- Duplicates -->
+    <string name="duplicates">Clean duplicates</string>
+    <string name="duplicates_body">Entries that give the same code</string>
+    <string name="duplicates_none">There are no duplicates: every entry gives a different code.</string>
+    <string name="duplicates_help">These entries give the same code. What you remove goes to the trash, where you can restore it for 30 days.</string>
+    <string name="duplicates_identical">Identical</string>
+    <string name="duplicates_different">Same code, different data: which one stays?</string>
+    <string name="duplicates_keep">Keep this one</string>
+    <string name="duplicates_empty">none</string>
+    <string name="duplicates_icon_own">Chosen</string>
+    <string name="duplicates_counter">Counter</string>
+    <string name="duplicates_other_data">Has other data from a newer version</string>
+    <string name="duplicates_line">%1$s: %2$s</string>
+    <plurals name="duplicates_times">
+        <item quantity="one">%1$d identical entry</item>
+        <item quantity="other">%1$d identical entries</item>
+    </plurals>
+    <plurals name="duplicates_clean">
+        <item quantity="one">Remove %1$d repeated entry</item>
+        <item quantity="other">Remove %1$d repeated entries</item>
+    </plurals>
 </resources>

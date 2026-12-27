@@ -30,6 +30,7 @@ import com.qtekfun.ultimateotp.core.vault.VaultRepository
 import com.qtekfun.ultimateotp.core.vault.VaultState
 import com.qtekfun.ultimateotp.features.AccountScreen
 import com.qtekfun.ultimateotp.features.AutofillAssociationsScreen
+import com.qtekfun.ultimateotp.features.DuplicatesScreen
 import com.qtekfun.ultimateotp.features.TrashScreen
 import com.qtekfun.ultimateotp.ui.add.AddScreen
 import com.qtekfun.ultimateotp.ui.codes.AddMode
@@ -89,14 +90,14 @@ class RootViewModel
         private var unlocking: Job? = null
 
         /**
-         * Unlocks the stored vault, asking the user to authenticate if the Keystore wants it. While
-         * an unlock is waiting for that, it asks again instead of waiting in line behind it.
+         * Unlocks the stored vault, always asking the user to authenticate. While an unlock
+         * is waiting for that, it asks again instead of waiting in line behind it.
          */
         fun unlock() {
             if (unlocking?.isActive == true) {
                 gate.askAgain()
             } else {
-                unlocking = viewModelScope.launch { gate.attempt { vault.unlock() } }
+                unlocking = viewModelScope.launch { gate.unlock(vault.asksToUnlock) { vault.unlock() } }
             }
         }
 
@@ -210,11 +211,13 @@ private fun Unlocked(
                 onSessions = { nav.navigate("sessions") },
                 onRecoveryKey = { nav.navigate("sync?link=&recovery=true") },
                 onTrash = { nav.navigate("trash") },
+                onDuplicates = { nav.navigate("duplicates") },
                 onAccount = { nav.navigate("account") },
                 onAutofillAssociations = { nav.navigate("autofill-associations") },
             )
         }
         composable("trash") { TrashScreen(onBack = { nav.popBackStack() }) }
+        composable("duplicates") { DuplicatesScreen(onBack = { nav.popBackStack() }) }
         composable("account") { AccountScreen(onBack = { nav.popBackStack() }) }
         composable("autofill-associations") { AutofillAssociationsScreen(onBack = { nav.popBackStack() }) }
         composable("sessions") { SessionsScreen(onBack = { nav.popBackStack() }) }
