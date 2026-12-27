@@ -12,7 +12,8 @@
 #   contract      the Android sync engine against the real Python server (two processes, HTTP)
 #   device        the minified release build on an emulator against a real server
 #   apk-security     after android, over its APK: MobSF, gitleaks, known vulnerabilities in what ships
-#   server-security  OWASP ZAP against a throwaway server, every route of the contract
+#   server-security  OWASP ZAP against a throwaway server, every route of the contract; known vulnerabilities
+#                 with a fix in the server image, Debian packages included
 #   actionlint    the workflow files
 #   gitleaks      secrets in the history
 name: CI
@@ -161,6 +162,16 @@ jobs:
 
       - name: ZAP against the API
         run: tools/security/scan-server.sh
+
+      # The image that the step above built.
+      - name: Known vulnerabilities in the server image
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ultimateotp-server:zap
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
