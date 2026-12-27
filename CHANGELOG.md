@@ -9,10 +9,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 and versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 the app and the server are in
 early development: anything may change, and nothing here has been externally audited.
 
-Android `versionCode` of each release is given next to it (see RELEASING.md); the server and the API
-contract (`contracts/openapi.yaml`) have their own version numbers and are mentioned when they change.
+Android `versionCode` of each release is given next to it (see RELEASING.md); the server
+has the version of the release since 0.9.0-rc.2, and the API contract (`contracts/openapi.yaml`) has its own.
 
 ## [Unreleased]
+
+## [0.9.0-rc.2] - 2026-12-27
+
+Android `versionCode` 15. Tag `v0.9.0-rc.2`. The app does not change.
+
+### Added
+
+- The server image carries a proof of origin signed by GitHub: which workflow built it and from which commit. Check it with
+  `gh attestation verify oci://ghcr.io/qtekfun/ultimateotp-server:0.9.0-rc.2 --repo qtekfun/UltimateOTP`.
+
+### Fixed
+
+- `ultimateotp --version` and the metrics said 0.1.0 in every release. The server now has the version of the release, and a
+  test fails if they differ.
 
 ## [0.9.0-rc.1] - 2026-12-27
 

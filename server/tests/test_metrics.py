@@ -12,6 +12,7 @@ from tests.client import Device, Vault, new_item_id
 from tests.conftest import LAN_CLIENT, PASSWORD, Bootstrapped, Mail, Server
 from tests.test_blocking import PUBLIC, _probe
 from tests.test_login import EMAIL, _account
+from ultimateotp import __version__
 from ultimateotp.metrics import LATENCY_BUCKETS, Metrics
 from ultimateotp.settings import Settings
 
@@ -95,7 +96,7 @@ def test_all_families_are_exposed(server: Server, bootstrapped: Bootstrapped) ->
     assert _value(text, "uotp_devices_active") == 1
     assert _value(text, "uotp_vault_items") == 1
     assert _value(text, "uotp_database_bytes") > 0
-    assert 'uotp_build_info{version="0.1.0"} 1' in text
+    assert f'uotp_build_info{{version="{__version__}"}} 1' in text
 
 
 def test_login_signup_conflict_block_and_lockout_counters(
@@ -200,7 +201,7 @@ def test_latency_histogram_uses_route_templates_and_no_personal_labels(
     # No account, device, client, address or email anywhere in the exposition.
     assert not re.search(r"acc_[A-Za-z0-9_-]{22}|dev_[A-Za-z0-9_-]{22}|c_[0-9a-f]{12}", text)
     assert "@" not in text
-    assert not re.search(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}", text.replace("0.1.0", ""))
+    assert not re.search(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}", text.replace(__version__, ""))
     # The stream route is excluded from the latency histogram (an hour is not a latency).
     assert 'route="/otp/v1/events"' not in text
 

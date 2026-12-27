@@ -147,4 +147,5 @@ once its owner asks for a newer one.
 
 `server/uv.lock` pins the Python dependencies with hashes (`uv sync --locked` in the Dockerfile) and the
 base images are pinned by digest. The server image is not claimed reproducible; it is published with
-provenance and an SBOM by the release workflow.
+provenance and an SBOM by the release workflow, and since 0.9.0-rc.2 GitHub signs which workflow and commit it came from:
+`gh attestation verify oci://ghcr.io/qtekfun/ultimateotp-server:<version> --repo qtekfun/UltimateOTP`.

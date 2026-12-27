@@ -1,0 +1,1 @@
+Sin cambios en la app. El servidor de sincronización indica ya su versión real, y se puede comprobar que su imagen sale de este proyecto.

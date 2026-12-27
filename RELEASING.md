@@ -25,7 +25,7 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
 
 - `versionName` is SemVer: `X.Y.Z`, or `X.Y.Z-rc.N` for a release candidate. Before 1.0.0 it is `0.x`.
 - `versionCode` is a plain integer that **goes up by exactly one with every tag, release candidates
-  included**, and is never reused or lowered (so far 1 to 5; 0.4.0 is 7, 0.5.0 is 8, 0.6.0 is 9, 0.7.0 is 10, 0.8.0 is 11, 0.8.1 is 12, 0.8.2 is 13, 0.9.0-rc.1 is 14). Both live in
+  included**, and is never reused or lowered (so far 1 to 5; 0.4.0 is 7, 0.5.0 is 8, 0.6.0 is 9, 0.7.0 is 10, 0.8.0 is 11, 0.8.1 is 12, 0.8.2 is 13, 0.9.0-rc.1 is 14, 0.9.0-rc.2 is 15). Both live in
   `android/app/build.gradle.kts`. F-Droid and Android compare only `versionCode`; the workflow compares
   the tag with `versionName`.
 - Never move or delete a pushed tag. If a release is wrong, fix it and tag the next version: F-Droid
@@ -35,7 +35,8 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
 
 1. In `CHANGELOG.md`, move the `[Unreleased]` notes under `## [X.Y.Z] - YYYY-MM-DD` and fix the compare
    links at the bottom.
-2. Set `versionName` and `versionCode` in `android/app/build.gradle.kts`.
+2. Set `versionName` and `versionCode` in `android/app/build.gradle.kts`, the same version in `server/src/ultimateotp/__init__.py` and
+   `server/pyproject.toml`, and run `uv lock` in `server/`. A test fails if they differ.
 3. Changelog files per versionCode (what F-Droid shows under "What's new"): add
    `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and the same in `es-ES/`. Plain
    text, at most 500 bytes, user-facing (not the commit log). The file name is the **versionCode**, not
@@ -52,7 +53,7 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
 7. The Release workflow checks that the tag matches `versionName`, runs `./gradlew check assembleRelease`,
    signs the APK in a separate job (the only one with the key), checks that signing changed nothing else,
    verifies the signature and version, pushes the server image `ghcr.io/qtekfun/ultimateotp-server:<version>`
-   (amd64 + arm64), and publishes the GitHub Release with `UltimateOTP-<version>.apk` and its SHA-256.
+   (amd64 + arm64) with its signed proof of origin, and publishes the GitHub Release with `UltimateOTP-<version>.apk` and its SHA-256.
    0.x versions and `-rc` tags are published as pre-releases.
 8. F-Droid notices the tag by itself (`UpdateCheckMode: Tags`) and, after its own build matches the
    APK published on GitHub, ships the project's signed APK (see below).
