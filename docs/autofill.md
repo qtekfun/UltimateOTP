@@ -29,8 +29,16 @@ autofill service.
    it (issuer `accounts.google.com`). For an app: the issuer equals a segment of the package name
    (`com.github.android`). Issuers shorter than 3 characters are never guessed from.
 
-For a web form only the web domain is used, not the browser's package. At most 5 entries are
-offered.
+Only an explicit association is filled right away. **A guess is confirmed first**: a dialog names the page or
+the app the code goes to, with "Fill in once" and "Always here", which adds the association. Anyone can call an app
+`com.github.something` or have a page on `something.github.io`; for the usual shared hosts the label before the
+host is the one that counts.
+
+For a web form only the domain of the page that holds the field is used (a frame counts as its own page), not the
+browser's package. **The domain is believed only from a known browser**, recognised by its signing certificate
+(`KnownBrowsers.kt`), because any app can report any address. With another app the entry is always confirmed, the
+dialog says that the page could not be checked, and there is no "Always here". Browsers that are not in the list
+(some builds from F-Droid, for example) work like that. At most 5 entries are offered.
 
 ## How the code field is found
 

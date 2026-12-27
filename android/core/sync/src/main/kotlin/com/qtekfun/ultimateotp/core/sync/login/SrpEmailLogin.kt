@@ -9,7 +9,7 @@ import com.qtekfun.ultimateotp.core.sync.api.UotpApi
 
 /**
  * [EmailLogin] on contract 1.1.0: `/srp/attributes`, `/login/email-code`, `/srp/session` (which
- * checks the emailed code), `/srp/verify`. The code works once, so a wrong password sends the
+ * checks the emailed code), `/srp/verify`, then the 24 words. The code works once, so a wrong password sends the
  * user back to request a new one.
  */
 class SrpEmailLogin(
@@ -18,6 +18,7 @@ class SrpEmailLogin(
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS },
 ) : EmailLogin {
     private val attributes = mutableMapOf<String, SrpAttributes>()
+    private val pending = mutableMapOf<String, SyncEngine.PendingLogin>()
     private val handshakes = mutableMapOf<String, SyncEngine.SrpHandshake>()
 
     override suspend fun requestCode(
@@ -51,8 +52,17 @@ class SrpEmailLogin(
         // handshake (and the code it already used) is still there for the retry.
         engine.preflight()
         handshakes.remove(key(ticket.server, ticket.email))
-        engine.completeSrp(ticket.server, handshake, password, label)
+        pending[key(ticket.server, ticket.email)] = engine.completeSrp(ticket.server, handshake, password, label)
         attributes.remove(key(ticket.server, ticket.email))
+    }
+
+    override suspend fun unlock(
+        ticket: EmailLogin.Ticket,
+        words: String,
+    ) {
+        val login = pending[key(ticket.server, ticket.email)] ?: error("prove the password first")
+        engine.finishLogin(login, words)
+        pending.remove(key(ticket.server, ticket.email))
     }
 
     private fun key(

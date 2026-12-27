@@ -1,5 +1,5 @@
 Subject: UltimateOTP: recovery data fetched
 
-A new device fetched your password and recovery-key wraps with an enrollment token (the password or recovery-key path).
+A new device fetched the vault key locked with your 24 recovery words, using an enrollment token.
 
-If this was not you, revoke the devices you do not recognize and change your password.
+If this was not you, revoke the devices you do not recognize. Without your 24 words nobody can open it.

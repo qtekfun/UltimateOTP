@@ -269,7 +269,7 @@ def _flow(server: Server, box: object) -> None:
                 "email_code": code,
                 "device": {
                     "ed25519_public_key": device.ed25519,
-                    "x25519_public_key": device.x25519,
+                    "kem_public_key": device.kem,
                     "label": "Phone",
                 },
                 "keys": keys,

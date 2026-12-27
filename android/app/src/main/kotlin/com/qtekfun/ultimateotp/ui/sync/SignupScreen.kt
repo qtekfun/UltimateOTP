@@ -64,6 +64,7 @@ import com.qtekfun.ultimateotp.ui.components.rememberWordsCopier
 import com.qtekfun.ultimateotp.ui.theme.CodeStyles
 import com.qtekfun.ultimateotp.ui.theme.Space
 import com.qtekfun.ultimateotp.util.PasswordStrength
+import com.qtekfun.ultimateotp.util.logUnexpected
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -193,6 +194,7 @@ class SignupViewModel
         /** Set by the screen: the label sent to the server (decision 9). */
         var deviceLabel: String = "Android"
 
+        @Suppress("TooGenericExceptionCaught") // Whatever it is, the app says so and goes on; it is logged.
         private fun go(
             deriving: Boolean = false,
             block: suspend () -> SignupStep,
@@ -209,8 +211,9 @@ class SignupViewModel
                     } catch (e: IOException) {
                         // ApiException (a problem document) or no answer at all.
                         failed(AccountProblem.of(e) ?: AccountProblem.Network)
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
                         // A bug or a full disk: a failed step the person can retry, never a dead app.
+                        logUnexpected(e)
                         failed(AccountProblem.Unexpected)
                     }
             }

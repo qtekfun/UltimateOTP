@@ -7,37 +7,23 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,7 +45,6 @@ import com.qtekfun.ultimateotp.ui.components.Callout
 import com.qtekfun.ultimateotp.ui.components.CalloutKind
 import com.qtekfun.ultimateotp.ui.components.FlowScaffold
 import com.qtekfun.ultimateotp.ui.components.PasswordField
-import com.qtekfun.ultimateotp.ui.components.RowDivider
 import com.qtekfun.ultimateotp.ui.components.SettingsGroup
 import com.qtekfun.ultimateotp.ui.components.SettingsRow
 import com.qtekfun.ultimateotp.ui.components.rememberRetainedText
@@ -104,7 +89,12 @@ class AccountViewModel
 
         fun confirmEmail(code: String) = viewModelScope.launch { actions.confirmEmailChange(code) }
 
-        fun signOutOthers(password: String) = viewModelScope.launch { actions.signOutOthers(password.ifBlank { null }) }
+        fun signOutOthers(
+            words: String,
+            password: String,
+        ) = viewModelScope.launch {
+            actions.signOutOthers(words.ifBlank { null }, password.ifEmpty { null }?.let { ReauthProof.Password(it) })
+        }
 
         fun export() = viewModelScope.launch { actions.export() }
 
@@ -133,8 +123,7 @@ fun AccountScreen(
         when (val s = state) {
             AccountActionState.Idle -> {
                 SettingsGroup(stringResource(R.string.account_settings)) {
-                    ACTIONS.forEachIndexed { i, (action, label) ->
-                        if (i > 0) RowDivider()
+                    ACTIONS.forEach { (action, label) ->
                         SettingsRow(
                             icon = actionIcon(action),
                             title = stringResource(label),
@@ -215,6 +204,7 @@ private fun ConfirmStep(
     // Passwords and codes are kept across a fold or rotation but never saved to disk.
     var secret by rememberRetainedText("account-secret")
     var newEmail by rememberRetainedText("account-new-email")
+    var password by rememberRetainedText("account-others-password")
     val warning =
         when (action) {
             AccountAction.DELETE_ACCOUNT -> R.string.account_confirm_delete
@@ -235,6 +225,10 @@ private fun ConfirmStep(
         )
     }
     if (action != AccountAction.EXPORT) ProofInput(action, secret, { secret = it }, codeSent, model)
+    if (action == AccountAction.SIGN_OUT_OTHERS && secret.isNotBlank()) {
+        // Changing the vault key needs the password too.
+        PasswordField(password, { password = it }, stringResource(R.string.account_password), Modifier.fillMaxWidth())
+    }
     problem?.let { Callout(stringResource(R.string.account_problem, problemName(it)), kind = CalloutKind.ERROR) }
     Button(
         onClick = {
@@ -242,7 +236,7 @@ private fun ConfirmStep(
             when (action) {
                 AccountAction.DELETE_ACCOUNT -> model.delete(proof)
                 AccountAction.CHANGE_EMAIL -> model.changeEmail(newEmail, proof)
-                AccountAction.SIGN_OUT_OTHERS -> model.signOutOthers(secret)
+                AccountAction.SIGN_OUT_OTHERS -> model.signOutOthers(secret, password)
                 AccountAction.EXPORT -> model.export()
             }
         },
@@ -269,10 +263,20 @@ private fun ProofInput(
         )
         return
     }
-    PasswordField(secret, onSecret, stringResource(R.string.account_password), Modifier.fillMaxWidth())
-    if (action == AccountAction.DELETE_ACCOUNT || action == AccountAction.CHANGE_EMAIL) {
-        TextButton(onClick = model::sendCode) { Text(stringResource(R.string.account_send_code)) }
+    if (action == AccountAction.SIGN_OUT_OTHERS) {
+        // The new vault key is wrapped for the words again; without them the key change waits.
+        OutlinedTextField(
+            secret,
+            onSecret,
+            label = { Text(stringResource(R.string.recovery_words)) },
+            supportingText = { Text(stringResource(R.string.account_others_words)) },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
     }
+    PasswordField(secret, onSecret, stringResource(R.string.account_password), Modifier.fillMaxWidth())
+    TextButton(onClick = model::sendCode) { Text(stringResource(R.string.account_send_code)) }
 }
 
 @Composable

@@ -79,16 +79,16 @@ class PreflightTest {
             assertEquals(0, server.requests("/otp/v1/enroll"))
 
             store.refuseSecrets = null
-            engine.bootstrap(server.url, server.issueToken(), "correct horse", "A")
+            val words = engine.bootstrap(server.url, server.issueToken(), "correct horse", "A").joinToString(" ")
 
             val other = InMemorySyncStore()
             val second = SyncEngine(other, apiFor, kdfLadder = { listOf(2L to (16L shl 20)) })
             other.refuseSecrets = Refused()
             val token = server.issueToken()
-            assertThrows<Refused> { runBlocking { second.enrollWithPassword(server.url, token, "correct horse", "B") } }
+            assertThrows<Refused> { runBlocking { second.enrollWithRecoveryKey(server.url, token, words, "B") } }
             assertEquals(1, server.requests("/otp/v1/enroll"))
             other.refuseSecrets = null
-            second.enrollWithPassword(server.url, token, "correct horse", "B") // the same token still works
+            second.enrollWithRecoveryKey(server.url, token, words, "B") // the same token still works
             assertEquals(2, server.requests("/otp/v1/enroll"))
         }
 
@@ -114,6 +114,7 @@ class PreflightTest {
             store.refuseSecrets = null
             login.complete(ticket, "correct horse", "Phone") // same session, same emailed code
             assertEquals(1, server.requests("/otp/v1/srp/verify"))
+            login.unlock(ticket, draft.recoveryWords.joinToString(" "))
             assertNotNull(store.account())
         }
 }

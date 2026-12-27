@@ -12,6 +12,12 @@
     <string name="autofill_enable">Autofill settings</string>
     <string name="autofill_associations">Apps and sites per entry</string>
     <string name="autofill_associations_help">One package name or domain per line or comma, for example com.example.app or example.com. The issuer is also tried.</string>
+    <string name="autofill_confirm_title">Fill in the code of %1$s?</string>
+    <string name="autofill_confirm_app">It goes to the app %1$s (%2$s). Go on only if that is the app of this account.</string>
+    <string name="autofill_confirm_page">It goes to the page %1$s. Go on only if that is the site of this account.</string>
+    <string name="autofill_confirm_unknown">%1$s says that it shows the page %2$s. UltimateOTP does not know this app as a browser and cannot check it. Go on only if you trust the app.</string>
+    <string name="autofill_confirm_once">Fill in once</string>
+    <string name="autofill_confirm_always">Always here</string>
     <string name="autofill_save">Save</string>
     <string name="autofill_unlock">Unlock UltimateOTP</string>
     <string name="autofill_dataset">%1$s · tap for the code</string>
@@ -56,4 +62,5 @@
     <string name="account_no_account">This phone is not signed in to an account.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
+    <string name="account_others_words">Optional. Without them the devices are signed out, and changing the vault key stays pending.</string>
 </resources>

@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,6 +44,7 @@ import com.qtekfun.ultimateotp.ui.sync.SignupScreen
 import com.qtekfun.ultimateotp.ui.sync.SyncScreen
 import com.qtekfun.ultimateotp.ui.sync.deviceLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,9 +86,18 @@ class RootViewModel
 
         private var creating = false
 
-        /** Unlocks the stored vault, asking the user to authenticate if the Keystore wants it. */
+        private var unlocking: Job? = null
+
+        /**
+         * Unlocks the stored vault, asking the user to authenticate if the Keystore wants it. While
+         * an unlock is waiting for that, it asks again instead of waiting in line behind it.
+         */
         fun unlock() {
-            viewModelScope.launch { gate.attempt { vault.unlock() } }
+            if (unlocking?.isActive == true) {
+                gate.askAgain()
+            } else {
+                unlocking = viewModelScope.launch { gate.attempt { vault.unlock() } }
+            }
         }
 
         fun firstRunShown() {
@@ -118,6 +131,8 @@ private fun Unlocked(
 ) {
     val nav = rememberNavController()
     val link by pendingLink.collectAsState()
+    // A link scanned in the app. It stays out of the routes, which carry what other apps send.
+    var scanned by remember { mutableStateOf("") }
     val firstRun by model.firstRun.collectAsState()
     LaunchedEffect(firstRun) {
         val choice = firstRun ?: return@LaunchedEffect
@@ -181,7 +196,10 @@ private fun Unlocked(
                 initialLink = it.arguments?.getString("link").orEmpty(),
                 initialMode = AddMode.entries.firstOrNull { m -> m.name == it.arguments?.getString("mode") } ?: AddMode.SCAN,
                 onDone = { nav.popBackStack() },
-                onSyncLink = { l -> nav.navigate("sync?link=${android.net.Uri.encode(l)}") },
+                onSyncLink = { l ->
+                    scanned = l
+                    nav.navigate("sync?link=")
+                },
             )
         }
         composable("edit/{id}") { EditScreen(id = it.arguments?.getString("id").orEmpty(), onDone = { nav.popBackStack() }) }
@@ -190,6 +208,7 @@ private fun Unlocked(
                 onBack = { nav.popBackStack() },
                 onSync = { nav.navigate("sync?link=") },
                 onSessions = { nav.navigate("sessions") },
+                onRecoveryKey = { nav.navigate("sync?link=&recovery=true") },
                 onTrash = { nav.navigate("trash") },
                 onAccount = { nav.navigate("account") },
                 onAutofillAssociations = { nav.navigate("autofill-associations") },
@@ -200,12 +219,16 @@ private fun Unlocked(
         composable("autofill-associations") { AutofillAssociationsScreen(onBack = { nav.popBackStack() }) }
         composable("sessions") { SessionsScreen(onBack = { nav.popBackStack() }) }
         composable(
-            "sync?link={link}",
+            "sync?link={link}&recovery={recovery}",
             arguments =
                 listOf(
                     navArgument("link") {
                         type = NavType.StringType
                         defaultValue = ""
+                    },
+                    navArgument("recovery") {
+                        type = NavType.BoolType
+                        defaultValue = false
                     },
                 ),
         ) {
@@ -215,6 +238,9 @@ private fun Unlocked(
                 onLogin = { nav.navigate("login") },
                 onSignup = { nav.navigate("signup") },
                 onSessions = { nav.navigate("sessions") },
+                scannedLink = scanned,
+                onScanned = { scanned = "" },
+                openRecovery = it.arguments?.getBoolean("recovery") == true,
             )
         }
         composable("login") { LoginScreen(defaultServer = "", label = deviceLabel(), onBack = { nav.popBackStack() }) }

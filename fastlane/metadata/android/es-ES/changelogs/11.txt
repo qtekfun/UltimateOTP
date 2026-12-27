@@ -1,0 +1,3 @@
+- Icono nuevo: un candado que muestra un código y el tiempo que le queda.
+- El nombre bajo el icono ahora es OTP.
+- Bibliotecas y herramientas actualizadas, sin fallos de seguridad conocidos.

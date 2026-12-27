@@ -1,11 +1,10 @@
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Interoperability with docs/crypto-format.md v1 (branch feat/android).
+"""Interoperability with docs/crypto-format.md v2.
 
-`vectors/crypto-v1.json` is a verbatim copy of `docs/crypto-vectors/vectors.json` at feat/android
-commit 6f05a51 (crypto-format v1.1). The server's signed statements (`signing.py`), its size
-checks (`formats.py`), its SRP (`srp.py`) and the test client's crypto must all reproduce or
-accept them.
+`vectors/crypto.json` is a verbatim copy of `docs/crypto-vectors/vectors.json`. The server's signed
+statements (`signing.py`), its size checks (`formats.py`), its SRP (`srp.py`) and the test client's
+crypto must all reproduce or accept them.
 """
 
 import json
@@ -13,14 +12,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from nacl.public import PrivateKey
 from nacl.signing import SigningKey
 
 from tests import client
 from ultimateotp import b64, formats, signing
 
 VECTORS: dict[str, Any] = json.loads(
-    (Path(__file__).parent / "vectors" / "crypto-v1.json").read_text(encoding="utf-8")
+    (Path(__file__).parent / "vectors" / "crypto.json").read_text(encoding="utf-8")
 )
 
 
@@ -65,7 +63,7 @@ def test_device_certificate() -> None:
     v = VECTORS["devices"]
     b = v["b"]
     message = signing.device_message(
-        v["account_id"], b["device_id"], b["ed25519_b64u"], b["x25519_b64u"]
+        v["account_id"], b["device_id"], b["ed25519_b64u"], b["kem_b64u"]
     )
     assert message.decode() == v["device_certificate_b"]["message"]
     assert signing.verify(
@@ -81,27 +79,24 @@ def test_sealed_vault_key() -> None:
     message = signing.seal_message(devices["account_id"], 1, devices["b"]["device_id"], sealed)
     assert message.decode() == v["message"]
     assert signing.verify(b64.encode(_sign_key("a")), message, v["signature_by_a_b64u"])
-    box_b = PrivateKey(bytes.fromhex(devices["b"]["x25519_sk_hex"]))
+    kem_b = client.KemKey(bytes.fromhex(devices["b"]["kem_seed_hex"]))
+    assert b64.encode(kem_b.public) == devices["b"]["kem_b64u"]
+    assert len(kem_b.public) in formats.KEM_PUBLIC_KEY_BYTES
     vk = bytes.fromhex(VECTORS["wraps"]["vk_hex"])
-    assert client.open_grant(box_b, sealed, devices["account_id"], 1) == vk
-    assert client.grant_plaintext(devices["account_id"], 1, vk).hex() == v["plaintext_hex"]
+    assert client.open_grant(kem_b, sealed, devices["account_id"], 1) == vk
+    assert kem_b.decapsulate(sealed[1:1121]).hex() == v["shared_secret_hex"]
 
 
 def test_wraps_and_their_api_sizes() -> None:
     v = VECTORS["wraps"]
     vk = bytes.fromhex(v["vk_hex"])
     params = b64.decode(v["password_kdf_b64u"])
-    password_wrap = b64.decode(v["api_password_wrap_b64u"])
     recovery_wrap = b64.decode(v["recovery_wrap"]["api_b64u"])
     assert len(params) in formats.KDF_PARAMS_BYTES
-    assert len(password_wrap) in formats.PASSWORD_WRAP_BYTES
     assert len(recovery_wrap) in formats.RECOVERY_WRAP_BYTES
-    kek_pw = bytes.fromhex(v["kek_pw_hex"])
-    assert client.unwrap(1, kek_pw, password_wrap[:73], v["key_epoch"], params) == vk
     kek_rk = client.kdf(bytes.fromhex(v["recovery_key_hex"]), 1, "uotprcvy")
     assert kek_rk.hex() == v["kek_rk_hex"]
-    assert client.unwrap(2, kek_rk, recovery_wrap, v["key_epoch"], b"") == vk
-    assert client.unwrap(3, kek_pw, password_wrap[73:], 0, params) == kek_rk
+    assert client.unwrap(2, kek_rk, recovery_wrap, v["key_epoch"]) == vk
 
 
 def test_item_blob() -> None:

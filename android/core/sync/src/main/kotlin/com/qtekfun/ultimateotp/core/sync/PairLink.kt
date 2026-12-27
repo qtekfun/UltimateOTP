@@ -3,17 +3,22 @@
 
 package com.qtekfun.ultimateotp.core.sync
 
+import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 
-/** `uotp://pair?v=1&s=<server>&p=<pairing id>&k=<secret>&a=<approver Ed25519>` (crypto-format.md §5.4). */
+/** `uotp://pair?v=1&s=<server>&p=<pairing id>&k=<secret>&a=<approver Ed25519>&m=<SHA-256 of its X-Wing key>` (crypto-format.md §5.4). */
 data class PairLink(
     val server: String,
     val pairingId: String,
     val secret: String,
     val approverEd25519: String,
+    /** Lets the new device confirm the approver's receiving key too; older versions do not send it. */
+    val approverKemSha256: String? = null,
 ) {
-    fun format(): String = "uotp://pair?v=1&s=${enc(server)}&p=${enc(pairingId)}&k=${enc(secret)}&a=${enc(approverEd25519)}"
+    fun format(): String =
+        "uotp://pair?v=1&s=${enc(server)}&p=${enc(pairingId)}&k=${enc(secret)}&a=${enc(approverEd25519)}" +
+            approverKemSha256?.let { "&m=${enc(it)}" }.orEmpty()
 
     /** No secret in logs. */
     override fun toString(): String = "PairLink(server=$server, pairingId=$pairingId)"
@@ -24,7 +29,19 @@ data class PairLink(
         fun parse(link: String): PairLink? {
             val q = query(link, "uotp://pair")?.takeIf { it["v"] == "1" }
             val parts = listOf("s", "p", "k", "a").map { q?.get(it) }
-            return if (parts.any { it == null }) null else parts.requireNoNulls().let { PairLink(it[0], it[1], it[2], it[PART_A]) }
+            return if (parts.any { it == null }) {
+                null
+            } else {
+                parts.requireNoNulls().let {
+                    PairLink(
+                        it[0],
+                        it[1],
+                        it[2],
+                        it[PART_A],
+                        q?.get("m"),
+                    )
+                }
+            }
         }
     }
 }
@@ -98,17 +115,17 @@ object EnrollmentPolicy {
 
     /** RFC 1918, loopback, link-local, ULA, CGNAT (Tailscale) and `.local`/`.lan`/`.home.arpa` names. */
     fun isLocal(url: String): Boolean {
-        val host =
-            url
-                .substringAfter("://")
-                .substringBefore('/')
-                .substringBefore('@')
-                .let {
-                    if (it.startsWith("[")) it.substringAfter('[').substringBefore(']') else it.substringBefore(':')
-                }.lowercase()
-        return host == "localhost" || host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa") ||
-            PRIVATE_V4.any { it.matches(host) } || host.startsWith("fd") || host.startsWith("fe80:") || host == "::1"
+        // The parser of the platform, so that this and the HTTP client agree on what the host is.
+        val host = runCatching { URI(url.trim()).host }.getOrNull()?.lowercase().orEmpty()
+        val v6 = host.removeSurrounding("[", "]")
+        if (v6 != host) return v6 == "::1" || PRIVATE_V6.matches(v6)
+        return host == "localhost" || LOCAL_SUFFIXES.any(host::endsWith) || PRIVATE_V4.any { it.matches(host) }
     }
+
+    private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home.arpa")
+
+    /** `fc00::/7` (unique local) and `fe80::/10` (link-local). */
+    private val PRIVATE_V6 = Regex("""^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):.*""")
 
     private val PRIVATE_V4 =
         listOf(

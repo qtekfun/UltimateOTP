@@ -174,7 +174,7 @@ class VaultTransfer(
             try {
                 val item = ItemCodec.decode(UUID.randomUUID(), element.toString().toByteArray())
                 // What was in the trash when the file was written stays out.
-                if (!item.trashed) accounts += ImportedAccount(item.otp, item.notes, item.favorite)
+                if (!item.trashed) accounts += ImportedAccount(item.otp, item.notes, item.favorite, item.icon)
             } catch (_: ItemFormatException) {
                 rejected++
             }

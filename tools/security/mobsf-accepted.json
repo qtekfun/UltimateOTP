@@ -1,0 +1,10 @@
+{
+  "high": {
+    "certificate: Missing Code Signing certificate": "CI scans the unsigned release build; the release workflow signs it and checks the certificate.",
+    "code: The App uses the encryption mode CBC with PKCS5/PKCS7 padding": "androidx.biometric makes a placeholder CBC key for old Android versions. The app's own code uses AES-GCM and XChaCha20-Poly1305."
+  },
+  "permission": {
+    "android.permission.CAMERA": "Scans QR codes; asked for when the scanner opens.",
+    "android.permission.ACCESS_LOCAL_NETWORK": "Reaches the user's own server on the local network."
+  }
+}

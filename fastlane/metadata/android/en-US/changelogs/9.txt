@@ -1,0 +1,5 @@
+Put your own icon on any account: open it for editing and tap "Change icon".
+
+- Choose an image from the phone, or search the included logos.
+- The image is stored encrypted with the account, syncs to your devices and goes in the encrypted export.
+- Nothing is downloaded from the internet.

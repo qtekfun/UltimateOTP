@@ -1,0 +1,7 @@
+Actualización de seguridad: instálala en todos los teléfonos.
+
+- El emparejado solo empieza con un código escaneado en la app y pregunta antes de subir nada.
+- La clave nueva solo va a los dispositivos confirmados.
+- Los enlaces que añaden cuentas se muestran antes.
+- El autorrelleno pregunta si adivina la cuenta y dice adónde va el código.
+- El código copiado siempre se borra del portapapeles.

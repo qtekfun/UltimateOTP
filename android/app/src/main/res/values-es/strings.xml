@@ -82,12 +82,11 @@
     <string name="token_section">Token de alta</string>
     <string name="enrollment_token">Token (uoe_…)</string>
     <string name="create_account">Crear la cuenta con esta bóveda</string>
-    <string name="enroll_password">Dar de alta con la contraseña maestra</string>
     <string name="enroll_recovery">Dar de alta con la clave de recuperación</string>
     <string name="new_password_title">Contraseña maestra (al menos 8 caracteres)</string>
     <string name="recovery_words">24 palabras de recuperación</string>
     <string name="recovery_title">Guarda tu clave de recuperación</string>
-    <string name="recovery_body">Anota estas 24 palabras y guárdalas sin conexión. Con ellas podrás recuperar tus códigos si olvidas la contraseña y pierdes todos tus dispositivos. Solo se muestran una vez.</string>
+    <string name="recovery_body">Anota estas 24 palabras y guárdalas sin conexión. Las necesitas para abrir tus códigos en un teléfono nuevo cuando no tengas otro dispositivo a mano. Si pierdes todos tus dispositivos y estas palabras, pierdes tus códigos para siempre: nadie puede recuperarlos, ni el dueño del servidor. Solo se muestran una vez.</string>
     <string name="recovery_saved">Ya las he guardado</string>
     <string name="pair_scan_this">Escanea este código con el dispositivo nuevo.</string>
     <string name="pair_compare">¿%1$s muestra exactamente estas palabras?</string>
@@ -96,10 +95,23 @@
     <string name="pair_waiting">Comprueba que el otro dispositivo muestra exactamente estas palabras y apruébalo allí.</string>
     <string name="pair_add">Añadir un dispositivo</string>
     <string name="fail_network">No se pudo conectar con el servidor.</string>
-    <string name="fail_secret">Contraseña o clave de recuperación incorrecta.</string>
+    <string name="fail_secret">Contraseña, código o palabras de recuperación incorrectos.</string>
     <string name="fail_lan">El alta solo funciona desde tu red local. Indica la dirección de red local o permite el alta remota.</string>
     <string name="fail_insecure_url">La dirección del servidor debe empezar por https://. No se acepta http:// sin cifrar.</string>
     <string name="fail_rejected">Los datos del servidor no pasaron la verificación y no se usaron. Tus códigos locales no han cambiado.</string>
+    <string name="join_title">¿Unirse a la cuenta de este servidor?</string>
+    <string name="join_body">Entradas de este teléfono que se subirán a esa cuenta: %1$d. Quien esté en la cuenta podrá leerlas. Sigue solo si este código lo has creado tú, en tu otro dispositivo.</string>
+    <string name="join_confirm">Unirse</string>
+    <string name="join_compare">El otro dispositivo lo ha aprobado. ¿Muestra exactamente estas palabras?</string>
+    <string name="fail_pair_link">Por seguridad, un enlace de emparejamiento abierto desde otra app o página no hace nada. Escanea el código aquí, con «Unirse con un código QR de otro dispositivo».</string>
+    <string name="fail_has_account">Este teléfono ya tiene una cuenta, así que no puede unirse a otra.</string>
+    <string name="fail_confirm_devices">Antes confirma o revoca los dispositivos sin confirmar, en «Sesiones activas». La clave nueva solo va a los confirmados.</string>
+    <string name="trust_title">¿%1$s es tuyo?</string>
+    <string name="trust_body">Abre esta misma pantalla en ese dispositivo. Su propia entrada debe mostrar estas seis palabras. Si no coinciden, o no conoces el dispositivo, revócalo.</string>
+    <string name="device_words">Palabras de este dispositivo: %1$s</string>
+    <string name="link_add_title">¿Añadir estas entradas?</string>
+    <string name="link_add_body">Otra app o página ha abierto un enlace con entradas nuevas. Entradas: %1$d</string>
+    <string name="link_add_confirm">Añadir</string>
     <string name="fail_refused">El servidor rechazó la solicitud (token o sesión caducados o ya usados).</string>
     <string name="fail_server">El servidor ha notificado un error.</string>
     <string name="done_enrolled">Este dispositivo ya forma parte de tu cuenta.</string>
@@ -112,11 +124,11 @@
     <string name="status_rejected">El servidor envió un estado más antiguo o imposible de verificar. Si restauraste una copia de seguridad del servidor, sube tu copia local.</string>
     <string name="status_revoked">Este dispositivo fue revocado. Los códigos se quedan en este teléfono.</string>
     <string name="sync_now">Sincronizar ahora</string>
-    <string name="rotation_required">Se revocó un dispositivo: rota la clave de la bóveda para que no pueda leer cambios futuros.</string>
+    <string name="rotation_required">Se revocó un dispositivo: rota la clave de la bóveda para que no pueda leer cambios futuros. Necesitarás tus 24 palabras de recuperación.</string>
     <string name="rotate">Rotar la clave de la bóveda</string>
     <string name="sessions_title">Sesiones activas</string>
     <string name="device_revoked">Revocado</string>
-    <string name="device_untrusted">Dado de alta con la contraseña; sin confirmar en este dispositivo</string>
+    <string name="device_untrusted">Sin confirmar en este dispositivo: no recibirá una clave nueva de la bóveda</string>
     <string name="trust">Es mío</string>
     <string name="revoke">Revocar</string>
     <string name="upload_local">Subir mi copia local</string>
@@ -127,22 +139,21 @@
     <string name="session_meta">App %1$s · visto por última vez %2$s · %3$s</string>
     <string name="change_password">Cambiar la contraseña maestra</string>
     <string name="current_password">Contraseña actual</string>
-    <string name="or_recovery_words">…o las 24 palabras de recuperación</string>
     <string name="new_password">Contraseña nueva (al menos 8 caracteres)</string>
     <string name="advanced_token">Avanzado: token de alta desde la CLI del servidor</string>
     <string name="next">Siguiente</string>
     <string name="signup_title">Crear cuenta</string>
     <string name="signup_intro">Tu cuenta vive en tu propio servidor de UltimateOTP, que debe tener el registro habilitado. Los códigos que ya hay en este teléfono pasan a ser las primeras entradas de la cuenta.</string>
     <string name="signup_have_account">Ya tengo una cuenta: iniciar sesión</string>
-    <string name="signup_password_warning">Esta contraseña lo cifra todo. El servidor nunca la ve ni puede restablecerla: si la olvidas, solo la clave de recuperación te devuelve tus códigos.</string>
+    <string name="signup_password_warning">Con esta contraseña inicias sesión en otros dispositivos. No abre tus códigos: eso lo hacen las 24 palabras que verás ahora. Si la olvidas, puedes poner otra con un código enviado a tu correo.</string>
     <string name="password_mismatch">Las contraseñas no coinciden.</string>
     <string name="strength_too_short">Demasiado corta: al menos 8 caracteres.</string>
     <string name="strength_weak">Débil: fácil de adivinar. Hazla más larga o usa varias palabras sin relación.</string>
     <string name="strength_fair">Aceptable. Cuanto más larga, mejor.</string>
     <string name="strength_strong">Fuerte.</string>
-    <string name="signup_recovery_confirm">He guardado estas 24 palabras en un lugar seguro. Sin ellas, olvidar la contraseña significa perder los códigos sincronizados.</string>
+    <string name="signup_recovery_confirm">He guardado estas 24 palabras en un lugar seguro. Entiendo que, sin ellas, perder todos mis dispositivos significa perder mis códigos para siempre.</string>
     <string name="signup_create">Crear mi cuenta</string>
-    <string name="signup_done">Cuenta creada. Este teléfono ya se sincroniza con ella; inicia sesión en otros dispositivos con tu correo y tu contraseña.</string>
+    <string name="signup_done">Cuenta creada. Este teléfono ya se sincroniza con ella. Para añadir otro dispositivo, muéstrale el código QR desde aquí, o inicia sesión en él con tu contraseña y las 24 palabras.</string>
     <string name="signup_other_server">Usar otro servidor u otro correo</string>
     <string name="signup_start_over">Empezar de nuevo</string>
     <string name="problem_signup_disabled">El registro está cerrado en este servidor. Inicia sesión con una cuenta existente o pide al propietario que lo abra.</string>
@@ -196,7 +207,6 @@
     <string name="sync_state_problem">Problema de sincronización, abre para ver los detalles</string>
     <string name="empty_title">Aún no hay cuentas</string>
     <string name="empty_body">Escanea el código QR que muestra un sitio web al activar la verificación en dos pasos, o trae tus códigos desde otra app.</string>
-    <string name="empty_add">Añade tu primera cuenta</string>
     <string name="empty_import">Importar desde otra app</string>
     <string name="no_results_title">No se ha encontrado nada</string>
     <string name="no_results_body">Prueba con otra búsqueda o quita el filtro de etiquetas.</string>
@@ -207,11 +217,8 @@
 
     <!-- Add -->
     <string name="add_scan_title">Escanear un código QR</string>
-    <string name="add_scan_body">Con la cámara o una imagen</string>
     <string name="add_manual_title">Introducir una clave a mano</string>
-    <string name="add_manual_body">Escribe la clave secreta que muestra el servicio</string>
     <string name="add_import_title">Importar</string>
-    <string name="add_import_body">Desde un archivo, o pega enlaces otpauth</string>
     <string name="tab_import">Importar</string>
     <string name="scan_hint">Apunta la cámara al código QR. No se graba nada.</string>
     <string name="issuer_preview">Nombre del servicio</string>
@@ -230,10 +237,8 @@
     <string name="pin_on_top_body">Las cuentas fijadas aparecen primero</string>
 
     <!-- Onboarding and lock -->
-    <string name="value_offline_title">Primero sin conexión</string>
-    <string name="value_offline_body">Los códigos viven cifrados en este teléfono y no necesitan red.</string>
-    <string name="value_sync_title">Sincronización cifrada de extremo a extremo</string>
-    <string name="value_sync_body">Tus dispositivos comparten una bóveda; el servidor solo ve texto cifrado.</string>
+    <string name="value_sync_title">Cifrado en el teléfono</string>
+    <string name="value_sync_body">El servidor no puede abrir nada.</string>
     <string name="value_server_title">Tu propio servidor</string>
     <string name="value_server_body">Autoalojado. Sin cuentas de terceros ni seguimiento.</string>
     <string name="locked_body">Desbloquea con tu huella, tu rostro o el bloqueo de pantalla para ver tus códigos.</string>
@@ -245,7 +250,7 @@
     <string name="password_step_title">Elige una contraseña</string>
     <string name="signup_done_title">Cuenta creada</string>
     <string name="login_email_title">Te damos la bienvenida de nuevo</string>
-    <string name="login_intro">Introduce tu servidor y tu correo. Te enviaremos un código de un solo uso.</string>
+    <string name="login_intro">Necesitarás tu contraseña y tus 24 palabras de recuperación. Si tienes otro dispositivo con la cuenta, es más fácil volver atrás y unirte con su código QR.</string>
     <string name="login_password_title">Tu contraseña</string>
     <string name="login_done_title">Has iniciado sesión</string>
     <plurals name="resend_in_seconds">
@@ -266,7 +271,7 @@
     <string name="language_title">Idioma</string>
     <string name="language_system">Predeterminado del sistema</string>
     <string name="theme_title">Tema</string>
-    <string name="theme_system">Predeterminado del sistema</string>
+    <string name="theme_system">Sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="amoled_title">Negro puro</string>
@@ -324,4 +329,24 @@
     <string name="local_network_body">Tu servidor parece estar en tu red doméstica. Desde Android 17, UltimateOTP necesita tu permiso para conectarse a él; sin él la conexión caduca. Solo se usa para llegar a tu propio servidor.</string>
     <string name="local_network_allow">Permitir</string>
     <string name="not_now">Ahora no</string>
+    <string name="login_words_title">Tus 24 palabras de recuperación</string>
+    <string name="login_words_body">La contraseña ha iniciado la sesión. Las palabras abren tus códigos en este dispositivo; nunca se envían al servidor.</string>
+    <string name="wrong_words">Estas no son las palabras de esta cuenta, o hay alguna mal escrita.</string>
+    <string name="open_my_codes">Abrir mis códigos</string>
+    <string name="codes_title">Códigos</string>
+    <string name="close_menu">Cerrar</string>
+    <string name="menu_detail">Ver en grande</string>
+    <string name="copied_clears">Copiado · se borra en %1$s</string>
+    <string name="words_count">Palabras: %1$d de %2$d</string>
+    <string name="paste">Pegar</string>
+    <string name="recovery_words_new">Crear 24 palabras nuevas</string>
+    <string name="sync_card_local">Tus códigos se quedan en este teléfono</string>
+    <string name="icon_change">Cambiar icono</string>
+    <string name="icon_title">Icono</string>
+    <string name="icon_image">Elegir una imagen</string>
+    <string name="icon_automatic">Automático</string>
+    <string name="icon_automatic_body">El logo o la letra del emisor</string>
+    <string name="icon_search">Buscar en los logos incluidos</string>
+    <string name="icon_none">Ningún logo incluido tiene ese nombre. Puedes elegir una imagen.</string>
+    <string name="icon_unreadable">No se ha podido leer esa imagen. Prueba con otra.</string>
 </resources>

@@ -1,0 +1,7 @@
+Nuevo aspecto con Material 3 Expressive: filas en bloques, logos con forma y cuenta atrás ondulada.
+
+- Al copiar un código, su fila se pone verde y dice cuándo se borra del portapapeles.
+- Mantén pulsada una cuenta y elige «Ver en grande».
+- El botón + se abre en escanear, escribir o importar.
+- Pega tus 24 palabras con un botón.
+- Ajustes muestra primero la sincronización.

@@ -221,6 +221,15 @@ object IssuerIcons {
         }
     }
 
+    /** The bundled logos whose name contains [query] (key and name), by name; all of them for a blank one. */
+    fun search(query: String): List<Pair<String, String>> {
+        val wanted = squash(query)
+        return SIMPLE_ICONS
+            .filter { (key, icon) -> wanted in key || wanted in squash(icon.title) }
+            .map { (key, icon) -> key to icon.title }
+            .sortedBy { it.second.lowercase(Locale.ROOT) }
+    }
+
     /** First letter or digit of [name], upper-cased; `?` for an empty name. */
     fun initial(name: String): String {
         val c = name.firstOrNull { it.isLetterOrDigit() } ?: return "?"

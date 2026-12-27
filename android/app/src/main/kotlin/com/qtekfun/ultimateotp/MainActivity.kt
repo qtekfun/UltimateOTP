@@ -56,7 +56,9 @@ class MainActivity : FragmentActivity() {
         // No screenshots, no screen recording, no preview in the recents screen.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        pendingLink.value = intent?.dataString
+        if (savedInstanceState == null) pendingLink.value = intent?.dataString
+        // The navigation library also reads the intent, and would let another app open any screen with it.
+        intent = Intent(this, MainActivity::class.java)
         setContent {
             val settings by loadedSettings.collectAsState()
             val current = settings ?: Settings()

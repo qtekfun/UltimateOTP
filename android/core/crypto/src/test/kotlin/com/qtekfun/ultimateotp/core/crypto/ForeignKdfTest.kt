@@ -62,6 +62,9 @@ class ForeignKdfTest {
     @Test
     fun `scrypt refuses parameters that would stall or exhaust the device`() {
         assertThrows<CryptoException.InvalidFormat> { Scrypt.derive(ByteArray(1), ByteArray(1), 3, 8, 1, 32) }
+        // The memory these ask for is a multiple of 2^64: the limit must not wrap around to zero.
+        assertThrows<CryptoException.InvalidFormat> { Scrypt.derive(ByteArray(1), ByteArray(1), 1 shl 30, 1 shl 26, 1, 32) }
+        assertThrows<CryptoException.InvalidFormat> { Scrypt.derive(ByteArray(1), ByteArray(1), 1 shl 30, 1 shl 27, 1, 32) }
         assertThrows<CryptoException.InvalidFormat> { Scrypt.derive(ByteArray(1), ByteArray(1), 1 shl 25, 8, 1, 32) }
         assertThrows<CryptoException.InvalidFormat> { Scrypt.derive(ByteArray(1), ByteArray(1), 16, 8, 64, 32) }
     }
