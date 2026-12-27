@@ -56,7 +56,7 @@ compiled by this project or by F-Droid:
 
 | File | In | Source | Licence | Checked |
 |---|---|---|---|---|
-| `lib/<abi>/libsodium.so` (arm64-v8a, armeabi-v7a, x86, x86_64) | `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings-android:0.9.5` AAR | [jedisct1/libsodium](https://github.com/jedisct1/libsodium) 1.0.20, built by the ionspin project from its libsodium submodule with libsodium's `dist-build` scripts | ISC (libsodium), Apache-2.0 (bindings) | `sodium_version_string` in the arm64 library reads `1.0.20`; the NDK `.comment` shows Android's clang 19 |
+| `lib/<abi>/libsodium.so` (arm64-v8a, armeabi-v7a, x86, x86_64) | `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings-android:0.9.6` AAR | [jedisct1/libsodium](https://github.com/jedisct1/libsodium) 1.0.20, built by the ionspin project from its libsodium submodule with libsodium's `dist-build` scripts | ISC (libsodium), Apache-2.0 (bindings) | `sodium_version_string` in the arm64 library reads `1.0.20`; the NDK `.comment` shows Android's clang 14 |
 | `lib/<abi>/libjnidispatch.so` | `net.java.dev.jna:jna:5.18.1` AAR | [java-native-access/jna](https://github.com/java-native-access/jna) `native/` | Apache-2.0 or LGPL-2.1+ | |
 
 ### What F-Droid's policy requires

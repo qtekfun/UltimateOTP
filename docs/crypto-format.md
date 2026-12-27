@@ -37,7 +37,7 @@ any client.
 
 | Client | Binding | Notes |
 |---|---|---|
-| Android (Kotlin) | `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings:0.9.5` (Apache-2.0) | libsodium 1.0.20 on Android, 1.0.19 in the JVM unit tests |
+| Android (Kotlin) | `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings:0.9.6` (Apache-2.0) | libsodium 1.0.20 on Android, 1.0.22 in the JVM unit tests |
 | Python (server tests, future CLI) | PyNaCl (Apache-2.0) | used to generate the vectors |
 | Web / desktop / iOS (later) | libsodium.js, sodium-native, swift-sodium | same functions, so the same bytes |
 
@@ -66,7 +66,7 @@ maintained enough to hold vault keys**.
 
 ### 1.3 Why ionspin `kotlin-multiplatform-libsodium`
 
-- Maintained: release `0.9.5` (Maven Central, 2025-11-22), commits until 2026-06-09, maintainer
+- Maintained: release `0.9.6` (Maven Central, 2026-11-12), commits until 2026-12-16, maintainer
   answering issues in 2025-10 (https://github.com/ionspin/kotlin-multiplatform-libsodium).
   Apache-2.0. A third-party review of 0.9.2 exists
   (https://reneevandervelde.com/publications/expect-fun/audit-ionspin-kmp-libsodium.html).

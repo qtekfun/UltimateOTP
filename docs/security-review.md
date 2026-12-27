@@ -97,8 +97,8 @@ and `server/uv.lock` at the time of writing.
 
 | Component | Version | Role | Licence | Native code |
 |---|---|---|---|---|
-| libsodium | 1.0.20 on Android (version string read from the `libsodium.so` in the AAR); 1.0.19 in the JVM unit tests (from the bindings' JVM artifact, per crypto-format 1) | all primitives above | ISC | yes, prebuilt inside the bindings' AAR |
-| `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings` | 0.9.5 | Kotlin bindings over JNA; labels itself experimental | Apache-2.0 | `libsodium.so` for arm64-v8a, armeabi-v7a, x86, x86_64 |
+| libsodium | 1.0.20 on Android (version string read from the `libsodium.so` in the AAR); 1.0.22 in the JVM unit tests (from the bindings' JVM artifact, per crypto-format 1) | all primitives above | ISC | yes, prebuilt inside the bindings' AAR |
+| `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings` | 0.9.6 | Kotlin bindings over JNA; labels itself experimental | Apache-2.0 | `libsodium.so` for arm64-v8a, armeabi-v7a, x86, x86_64 |
 | JNA (`net.java.dev.jna:jna`) | 5.18.1 AAR at runtime (what the bindings depend on); 5.19.1 is compile-only for `PasswordKdf` | calls libsodium | Apache-2.0 or LGPL-2.1+ | `libjnidispatch.so` (ABIs armeabi, mips and mips64 are excluded in `app/build.gradle.kts`) |
 | ZXing core | 3.5.4 | QR decoding | Apache-2.0 | no |
 | CameraX | 1.6.2 | camera frames | Apache-2.0 | no |
