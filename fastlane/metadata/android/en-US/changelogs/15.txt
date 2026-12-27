@@ -1,0 +1,1 @@
+No changes in the app. The sync server now reports its real version, and its image can be checked to come from this project.

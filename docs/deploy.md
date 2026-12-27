@@ -15,7 +15,7 @@ dedicated proxy network -> the api.
 | `server/compose.yaml` | `migrate` then `api`; read-only root, `cap_drop: ALL`, `no-new-privileges`, pids/memory/CPU/file limits; data in the `data` volume; port on loopback only |
 | `server/deploy/traefik.override.yaml` | the Traefik labels, the dedicated `otp-proxy` network, the LAN-only enrollment routes |
 
-Build: `docker build -f server/Dockerfile -t ultimateotp-server:0.1.0 .` from the repository root.
+Build: `docker build -f server/Dockerfile -t ultimateotp-server:dev .` from the repository root.
 
 ## 2. Settings (`UOTP_*`, all optional unless stated)
 
@@ -80,7 +80,7 @@ it or spoof that address. It joins a small bridge shared only with Traefik.
 3. **Stack** `stacks/security/ultimateotp/`: copy `server/compose.yaml` as `compose.yml` and
    `server/deploy/traefik.override.yaml` as `compose.override.yml`; `.env`:
    ```sh
-   UOTP_VERSION=0.1.0
+   UOTP_VERSION=0.9.0-rc.2
    UOTP_PUBLIC_HOST=otp.example.org
    # Traefik's pinned otp-proxy address and cloudflared's address on the traefik network.
    UOTP_TRUSTED_PROXIES=10.213.49.2/32,172.20.0.250/32

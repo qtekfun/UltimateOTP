@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Example deployment (Docker Compose, one host). Next to it, a `.env` file:
-#   UOTP_VERSION=0.1.0              image tag
+#   UOTP_VERSION=0.9.0-rc.2         image tag (the release)
 #   UOTP_BIND=127.0.0.1:8047        keep it local; public access only through the reverse proxy
 #   UOTP_TRUSTED_PROXIES=...        the proxy addresses whose X-Forwarded-For is believed
 #   UOTP_LAN_NETWORKS=...           your LAN /24 (and tailnet): where pairing and tokens work
