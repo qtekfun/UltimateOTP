@@ -50,6 +50,7 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
    git tag -a v0.2.0 -m "UltimateOTP 0.2.0" && git push origin v0.2.0
    ```
 7. The Release workflow checks that the tag matches `versionName`, runs `./gradlew check assembleRelease`,
+   signs the APK in a separate job (the only one with the key), checks that signing changed nothing else,
    verifies the signature and version, pushes the server image `ghcr.io/qtekfun/ultimateotp-server:<version>`
    (amd64 + arm64), and publishes the GitHub Release with `UltimateOTP-<version>.apk` and its SHA-256.
    0.x versions and `-rc` tags are published as pre-releases.
