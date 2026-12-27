@@ -16,13 +16,11 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -34,10 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,13 +43,13 @@ import com.qtekfun.ultimateotp.ui.FirstRun
 import com.qtekfun.ultimateotp.ui.RootViewModel
 import com.qtekfun.ultimateotp.ui.components.Callout
 import com.qtekfun.ultimateotp.ui.components.CalloutKind
-import com.qtekfun.ultimateotp.ui.components.IconBadge
+import com.qtekfun.ultimateotp.ui.components.SegmentedColumn
+import com.qtekfun.ultimateotp.ui.components.SettingsRow
 import com.qtekfun.ultimateotp.ui.components.UotpLogo
 import com.qtekfun.ultimateotp.ui.components.WidthClass
 import com.qtekfun.ultimateotp.ui.components.currentWidthClass
-import com.qtekfun.ultimateotp.ui.theme.Brand
+import com.qtekfun.ultimateotp.ui.components.heroShape
 import com.qtekfun.ultimateotp.ui.theme.Space
-import kotlinx.coroutines.launch
 
 /** First run, like Ente Auth's: create an account, log in, or stay offline; token/pairing is advanced. */
 @Composable
@@ -109,15 +103,7 @@ fun WelcomeContent(
 @Composable
 private fun Hero() {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.Lg)) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(180.dp)
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Brand.Emerald.copy(alpha = 0.32f), Color.Transparent))),
-            )
-            UotpLogo(size = 96.dp)
-        }
+        UotpLogo(size = 144.dp, shape = heroShape())
         Text(
             stringResource(R.string.welcome_title),
             style = MaterialTheme.typography.headlineMedium,
@@ -135,25 +121,9 @@ private fun Hero() {
 
 @Composable
 private fun ValuePoints() {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.Lg)) {
-        ValuePoint(Icons.Filled.WifiOff, R.string.value_offline_title, R.string.value_offline_body)
-        ValuePoint(Icons.Filled.CloudSync, R.string.value_sync_title, R.string.value_sync_body)
-        ValuePoint(Icons.Filled.Dns, R.string.value_server_title, R.string.value_server_body)
-    }
-}
-
-@Composable
-private fun ValuePoint(
-    icon: ImageVector,
-    title: Int,
-    body: Int,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.Lg), verticalAlignment = Alignment.Top) {
-        IconBadge(icon, size = 44.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    SegmentedColumn {
+        SettingsRow(Icons.Filled.Lock, stringResource(R.string.value_sync_title), subtitle = stringResource(R.string.value_sync_body))
+        SettingsRow(Icons.Filled.Dns, stringResource(R.string.value_server_title), subtitle = stringResource(R.string.value_server_body))
     }
 }
 
@@ -167,12 +137,10 @@ private fun Choices(onChoice: (FirstRun) -> Unit) {
         Button(
             onClick = { onChoice(FirstRun.SIGN_UP) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.large,
         ) { Text(stringResource(R.string.welcome_signup), style = MaterialTheme.typography.titleMedium) }
         FilledTonalButton(
             onClick = { onChoice(FirstRun.LOG_IN) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.large,
         ) { Text(stringResource(R.string.welcome_login), style = MaterialTheme.typography.titleMedium) }
         TextButton(onClick = { onChoice(FirstRun.OFFLINE) }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.welcome_offline))
@@ -208,15 +176,7 @@ fun LockContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Space.Lg),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier
-                            .size(200.dp)
-                            .clip(CircleShape)
-                            .background(Brush.radialGradient(listOf(Brand.Mint.copy(alpha = 0.22f), Color.Transparent))),
-                    )
-                    UotpLogo(size = 96.dp)
-                }
+                UotpLogo(size = 144.dp, shape = heroShape())
                 Text(
                     stringResource(R.string.locked_title),
                     style = MaterialTheme.typography.headlineSmall,
@@ -232,7 +192,6 @@ fun LockContent(
                 Button(
                     onClick = onUnlock,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                    shape = MaterialTheme.shapes.large,
                 ) {
                     Icon(Icons.Filled.Fingerprint, contentDescription = null)
                     Text(stringResource(R.string.unlock), modifier = Modifier.padding(start = Space.Sm))

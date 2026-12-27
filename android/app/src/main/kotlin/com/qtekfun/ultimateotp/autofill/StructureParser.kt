@@ -23,33 +23,40 @@ class ParsedForm(
  */
 object StructureParser {
     fun parse(structure: AssistStructure): ParsedForm {
-        val hits = mutableListOf<Pair<Int, AutofillId>>()
-        var domain: String? = null
+        val hits = mutableListOf<Hit>()
         for (i in 0 until structure.windowNodeCount) {
-            walk(structure.getWindowNodeAt(i).rootViewNode) { node ->
-                if (domain == null) domain = node.webDomain?.takeIf { it.isNotBlank() }
+            walk(structure.getWindowNodeAt(i).rootViewNode) { node, domain ->
                 val id = node.autofillId
                 if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) {
                     val score = OtpFieldDetector.score(describe(node))
-                    if (score >= OtpFieldDetector.THRESHOLD) hits += score to id
+                    if (score >= OtpFieldDetector.THRESHOLD) hits += Hit(score, id, domain)
                 }
             }
         }
-        val best = hits.maxOfOrNull { it.first }
-        val ids = if (best == null) emptyList() else hits.filter { it.first == best }.map { it.second }
-        return ParsedForm(ids, structure.activityComponent?.packageName, domain)
+        // One request, one page: a field of another page (a frame) is not filled along with the best one.
+        val best = hits.maxByOrNull { it.score }
+        val ids = hits.filter { it.score == best?.score && it.domain == best.domain }.map { it.id }
+        return ParsedForm(ids, structure.activityComponent?.packageName, best?.domain)
     }
+
+    private class Hit(
+        val score: Int,
+        val id: AutofillId,
+        /** The page the field itself is in, not just any page of the window. */
+        val domain: String?,
+    )
 
     private fun walk(
         root: AssistStructure.ViewNode,
-        visit: (AssistStructure.ViewNode) -> Unit,
+        visit: (AssistStructure.ViewNode, String?) -> Unit,
     ) {
-        val stack = ArrayDeque<AssistStructure.ViewNode>()
-        stack.add(root)
+        val stack = ArrayDeque<Pair<AssistStructure.ViewNode, String?>>()
+        stack.add(root to null)
         while (stack.isNotEmpty()) {
-            val node = stack.removeLast()
-            visit(node)
-            for (c in 0 until node.childCount) stack.add(node.getChildAt(c))
+            val (node, outer) = stack.removeLast()
+            val domain = node.webDomain?.takeIf { it.isNotBlank() } ?: outer
+            visit(node, domain)
+            for (c in 0 until node.childCount) stack.add(node.getChildAt(c) to domain)
         }
     }
 

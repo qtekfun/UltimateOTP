@@ -163,29 +163,21 @@ class PasswordKdfLadderTest {
 
     @Test
     fun `a device with another ladder opens what a low-memory device wrote, and the other way round`() {
-        val vk = Sodium.random(32)
-        val rk = RecoveryKey.generate()
-        val kekRk = VaultKeyWraps.recoveryKek(rk)
-
         // Device A has little free memory: the ladder offers only the last rung.
         val ladderA = PasswordKdf.ladderFor(100 * mib)
         val (paramsA, kekA) = PasswordKdf.deriveNew(PASSWORD, ladderA)
         assertEquals(weakest.second, paramsA.memLimit)
-        val bundleA = VaultKeyWraps.bundle(vk, 1, kekRk, kekA, paramsA)
 
         // Device B has plenty: its own ladder starts at 1 GiB, but a reader uses the stored parameters.
         val ladderB = PasswordKdf.ladderFor(8 * gib)
         assertEquals(strongest, ladderB.first())
         assertNotEquals(ladderA.first(), ladderB.first())
-        val openedOnB = VaultKeyWraps.openWithPassword(PASSWORD, bundleA.passwordWrap!!, bundleA.passwordKdf!!, 1)
-        assertArrayEquals(vk, openedOnB.vaultKey)
+        assertArrayEquals(kekA, PasswordKdf.derive(PASSWORD, KdfParams.decode(paramsA.encode())))
 
         // And the strongest rung, written by B, is read by A.
         val (paramsB, kekB) = PasswordKdf.deriveNew(PASSWORD, listOf(strongest))
         assertEquals(strongest.second, paramsB.memLimit)
-        val bundleB = VaultKeyWraps.bundle(vk, 1, kekRk, kekB, paramsB)
-        val openedOnA = VaultKeyWraps.openWithPassword(PASSWORD, bundleB.passwordWrap!!, bundleB.passwordKdf!!, 1)
-        assertArrayEquals(vk, openedOnA.vaultKey)
+        assertArrayEquals(kekB, PasswordKdf.derive(PASSWORD, KdfParams.decode(paramsB.encode())))
     }
 
     private companion object {

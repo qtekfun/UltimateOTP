@@ -87,6 +87,23 @@ def test_reauth_code_goes_to_the_account_address_only(
     assert "delete your account" in _text(mail.box.messages[0])
 
 
+def test_an_emailed_code_is_only_good_for_what_it_was_asked_for(
+    world: tuple[Mail, TestClient, Bootstrapped, NtfyInbox],
+) -> None:
+    mail, lan, boot, _ = world
+    assert lan.post("/otp/v1/login/email-code", json={"email": EMAIL}).status_code == 202
+    login_code = _code(mail)
+    wrong = boot.device.post("/otp/v1/account/delete", {"reauth": {"email_code": login_code}})
+    assert (wrong.status_code, wrong.json()["code"]) == (401, "invalid_email_code")
+    # And the login code is still there for the login it was asked for.
+    assert Device(lan).srp_login(EMAIL, PASSWORD, login_code).status_code == 201
+    mail.box.messages.clear()
+    boot.device.post("/otp/v1/account/reauth/email-code")
+    reauth_code = _code(mail)
+    refused = Device(lan).srp_login(EMAIL, PASSWORD, reauth_code)
+    assert (refused.status_code, refused.json()["code"]) == (401, "invalid_email_code")
+
+
 def test_reauth_routes_need_a_signature(
     world: tuple[Mail, TestClient, Bootstrapped, NtfyInbox],
 ) -> None:
@@ -243,7 +260,7 @@ def test_reauth_srp_session_is_single_use_and_bound_to_the_account(
     keys = Vault(account_id=other_id).key_bundle("other password", b"x" * 32)
     payload = {
         "ed25519_public_key": other.ed25519,
-        "x25519_public_key": other.x25519,
+        "kem_public_key": other.kem,
         "label": "Other",
         "keys": keys,
         "email_code": mail.box.code_for("other@example.org"),
@@ -268,7 +285,7 @@ def test_reauth_srp_session_is_single_use_and_bound_to_the_account(
             "srp_m1": fresh["srp_m1"],
             "device": {
                 "ed25519_public_key": other.ed25519,
-                "x25519_public_key": other.x25519,
+                "kem_public_key": other.kem,
                 "label": "x",
             },
         },
@@ -319,11 +336,9 @@ def test_no_password_record_means_srp_unavailable(
         vault = Vault(account_id=account_id)
         dev = Device(lan)
         keys = vault.key_bundle(PASSWORD, b"r" * 32, with_srp=False)
-        keys.pop("password_wrap")
-        keys.pop("password_kdf")
         payload = {
             "ed25519_public_key": dev.ed25519,
-            "x25519_public_key": dev.x25519,
+            "kem_public_key": dev.kem,
             "label": "d",
             "keys": keys,
             "email_code": mail.box.code_for(EMAIL),
@@ -589,7 +604,8 @@ def test_export_has_everything_and_nothing_secret(
     assert doc["head"]["version"] == 2
     assert {i["item_id"]: i["deleted"] for i in doc["items"]} == {keep: False, gone: True}
     assert {d["device_id"] for d in doc["devices"]} == {a.device_id, b.device_id}
-    assert doc["keys"]["password_wrap"]
+    assert "password_wrap" not in doc["keys"]
+    assert doc["keys"]["recovery_wrap"]
     assert doc["keys"]["recovery_wrap"]
     assert [v["version"] for v in doc["history"]["versions"]] == [2, 1]
     assert {r["reason"] for r in doc["history"]["items"]} == {"replaced", "deleted"}

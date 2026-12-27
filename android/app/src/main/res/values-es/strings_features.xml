@@ -12,6 +12,12 @@
     <string name="autofill_enable">Ajustes de autorrelleno</string>
     <string name="autofill_associations">Apps y sitios de cada cuenta</string>
     <string name="autofill_associations_help">Un nombre de paquete o dominio por línea o separados por comas, por ejemplo com.example.app o example.com. También se prueba el emisor.</string>
+    <string name="autofill_confirm_title">¿Rellenar el código de %1$s?</string>
+    <string name="autofill_confirm_app">Irá a la app %1$s (%2$s). Sigue solo si es la app de esta cuenta.</string>
+    <string name="autofill_confirm_page">Irá a la página %1$s. Sigue solo si es el sitio de esta cuenta.</string>
+    <string name="autofill_confirm_unknown">%1$s dice que muestra la página %2$s. UltimateOTP no reconoce esta app como navegador y no puede comprobarlo. Sigue solo si te fías de la app.</string>
+    <string name="autofill_confirm_once">Rellenar una vez</string>
+    <string name="autofill_confirm_always">Siempre aquí</string>
     <string name="autofill_save">Guardar</string>
     <string name="autofill_unlock">Desbloquear UltimateOTP</string>
     <string name="autofill_dataset">%1$s · toca para el código</string>
@@ -56,4 +62,5 @@
     <string name="account_no_account">Este teléfono no ha iniciado sesión en una cuenta.</string>
     <string name="yes">Sí</string>
     <string name="no">No</string>
+    <string name="account_others_words">Opcional. Sin ellas se cierran las sesiones y el cambio de clave queda pendiente.</string>
 </resources>

@@ -8,15 +8,17 @@ import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
@@ -39,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +61,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.core.sync.EnrollLink
 import com.qtekfun.ultimateotp.core.sync.SyncResult
+import com.qtekfun.ultimateotp.core.sync.account.ReauthProof
 import com.qtekfun.ultimateotp.ui.add.QrScanner
 import com.qtekfun.ultimateotp.ui.components.Callout
 import com.qtekfun.ultimateotp.ui.components.CalloutKind
@@ -67,7 +71,6 @@ import com.qtekfun.ultimateotp.ui.components.IconBadge
 import com.qtekfun.ultimateotp.ui.components.LocalNetworkAccessPrompt
 import com.qtekfun.ultimateotp.ui.components.PasswordField
 import com.qtekfun.ultimateotp.ui.components.RecoveryWordsGrid
-import com.qtekfun.ultimateotp.ui.components.RowDivider
 import com.qtekfun.ultimateotp.ui.components.SettingsGroup
 import com.qtekfun.ultimateotp.ui.components.SettingsRow
 import com.qtekfun.ultimateotp.ui.components.rememberRetainedText
@@ -111,6 +114,9 @@ fun SyncScreen(
     onLogin: () -> Unit,
     onSignup: () -> Unit,
     onSessions: () -> Unit,
+    scannedLink: String = "",
+    onScanned: () -> Unit = {},
+    openRecovery: Boolean = false,
     model: SyncViewModel = hiltViewModel(),
 ) {
     val status by model.status.collectAsState()
@@ -121,15 +127,22 @@ fun SyncScreen(
         active = (step as? SyncStep.Failed)?.reason == SyncStep.Reason.NETWORK,
         onGranted = model::syncNow,
     )
+    var recovery by rememberSaveable { mutableStateOf(openRecovery) }
     var enrollLink by remember { mutableStateOf<EnrollLink?>(null) }
-    LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) model.handleLink(initialLink, label) { enrollLink = it } }
+    LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) model.handleLink(initialLink, scanned = false) { enrollLink = it } }
+    LaunchedEffect(scannedLink) {
+        if (scannedLink.isNotBlank()) {
+            onScanned()
+            model.handleLink(scannedLink, scanned = true) { enrollLink = it }
+        }
+    }
     FlowScaffold(title = stringResource(R.string.sync_title), onBack = onBack) {
-        StepView(step, model, words)
+        StepView(step, model, label, words)
         if (step is SyncStep.Idle || step is SyncStep.Done || step is SyncStep.Failed) {
             if (status.account == null) {
                 NoAccount(model, label, enrollLink, onLogin, onSignup) { enrollLink = it }
             } else {
-                WithAccount(model, status.last, status.offline, onSessions)
+                WithAccount(model, status.last, status.offline, onSessions, recovery) { recovery = it }
             }
         }
     }
@@ -139,6 +152,7 @@ fun SyncScreen(
 private fun StepView(
     step: SyncStep,
     model: SyncViewModel,
+    label: String,
     onCopyWords: (String) -> Unit,
 ) {
     when (step) {
@@ -189,11 +203,30 @@ private fun StepView(
             }
         }
 
+        is SyncStep.ConfirmJoin -> {
+            JoinCard {
+                Text(stringResource(R.string.join_title), style = MaterialTheme.typography.titleMedium)
+                Text(step.link.server, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.join_body, step.entries))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                    Button(onClick = { model.join(step.link, label) }) { Text(stringResource(R.string.join_confirm)) }
+                    OutlinedButton(onClick = model::reset) { Text(stringResource(R.string.cancel)) }
+                }
+            }
+        }
+
         is SyncStep.JoinWaiting -> {
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.padding(Space.Lg), verticalArrangement = Arrangement.spacedBy(Space.Md)) {
-                    Text(stringResource(R.string.pair_waiting), style = MaterialTheme.typography.titleMedium)
-                    RecoveryWordsGrid(step.words)
+            JoinCard {
+                Text(
+                    stringResource(if (step.approved) R.string.join_compare else R.string.pair_waiting),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                RecoveryWordsGrid(step.words)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                    if (step.approved) Button(onClick = model::finishJoin) { Text(stringResource(R.string.pair_match)) }
+                    OutlinedButton(onClick = model::abandonJoin) {
+                        Text(stringResource(if (step.approved) R.string.pair_no_match else R.string.cancel))
+                    }
                 }
             }
         }
@@ -207,6 +240,13 @@ private fun StepView(
         is SyncStep.Done -> {
             Callout(stringResource(doneText(step.what)), kind = CalloutKind.SUCCESS)
         }
+    }
+}
+
+@Composable
+private fun JoinCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(Space.Lg), verticalArrangement = Arrangement.spacedBy(Space.Md), content = content)
     }
 }
 
@@ -236,6 +276,9 @@ private fun failureText(reason: SyncStep.Reason): Int =
         SyncStep.Reason.SERVER -> R.string.fail_server
         SyncStep.Reason.LOGIN_UNAVAILABLE -> R.string.login_unavailable
         SyncStep.Reason.UNEXPECTED -> R.string.problem_unexpected
+        SyncStep.Reason.PAIR_LINK_OUTSIDE -> R.string.fail_pair_link
+        SyncStep.Reason.HAS_ACCOUNT -> R.string.fail_has_account
+        SyncStep.Reason.CONFIRM_DEVICES -> R.string.fail_confirm_devices
     }
 
 private fun doneText(kind: SyncStep.DoneKind): Int =
@@ -248,7 +291,7 @@ private fun doneText(kind: SyncStep.DoneKind): Int =
         SyncStep.DoneKind.PASSWORD_CHANGED -> R.string.done_password
     }
 
-private enum class Ask { NEW_ACCOUNT, PASSWORD, RECOVERY }
+private enum class Ask { NEW_ACCOUNT, RECOVERY }
 
 /**
  * No account yet: create one or log in (email), join from another device (QR), or, under
@@ -289,7 +332,7 @@ private fun NoAccount(
         QrScanner(
             onResult = {
                 scanning = false
-                model.handleLink(it, label, onEnrollLink)
+                model.handleLink(it, scanned = true, onEnrollLink)
             },
             modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)),
         )
@@ -330,9 +373,6 @@ private fun NoAccount(
             Button(enabled = ready, onClick = { choose(Ask.NEW_ACCOUNT) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.create_account))
             }
-            OutlinedButton(enabled = ready, onClick = { choose(Ask.PASSWORD) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.enroll_password))
-            }
             OutlinedButton(enabled = ready, onClick = { choose(Ask.RECOVERY) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.enroll_recovery))
             }
@@ -346,15 +386,8 @@ private fun NoAccount(
             }
         }
 
-        Ask.PASSWORD -> {
-            PasswordDialog(stringResource(R.string.password), confirm = false, onDismiss = { ask = null }) {
-                ask = null
-                model.enrollWithPassword(server, token, it, label)
-            }
-        }
-
         Ask.RECOVERY -> {
-            WordsDialog(onDismiss = { ask = null }) {
+            WordsDialog(stringResource(R.string.enroll_recovery), onDismiss = { ask = null }) {
                 ask = null
                 model.enrollWithRecoveryKey(server, token, it, label)
             }
@@ -366,13 +399,14 @@ private fun NoAccount(
 
 @Composable
 private fun WordsDialog(
+    title: String,
     onDismiss: () -> Unit,
     onWords: (String) -> Unit,
 ) {
     var words by rememberRetainedText("sync-words")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.enroll_recovery)) },
+        title = { Text(title) },
         text = { OutlinedTextField(words, { words = it }, label = { Text(stringResource(R.string.recovery_words)) }, minLines = 4) },
         confirmButton = { TextButton(enabled = words.isNotBlank(), onClick = { onWords(words) }) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
@@ -386,6 +420,8 @@ private fun WithAccount(
     last: SyncResult?,
     offline: Boolean,
     onSessions: () -> Unit,
+    recovery: Boolean,
+    onRecovery: (Boolean) -> Unit,
 ) {
     val status by model.status.collectAsState()
     val account = status.account ?: return
@@ -450,7 +486,6 @@ private fun WithAccount(
             subtitle = stringResource(R.string.pair_add_body),
             onClick = model::startPairing,
         )
-        RowDivider()
         SettingsRow(
             Icons.Filled.Devices,
             stringResource(R.string.sessions_title),
@@ -460,9 +495,7 @@ private fun WithAccount(
     }
     SettingsGroup(stringResource(R.string.section_account)) {
         ChangePassword(model)
-        RowDivider()
-        NewRecoveryKey(model)
-        RowDivider()
+        NewRecoveryKey(model, recovery, onRecovery)
         SettingsRow(
             Icons.Filled.Upload,
             stringResource(
@@ -476,10 +509,23 @@ private fun WithAccount(
         )
     }
     if (rotate) {
-        PasswordDialog(stringResource(R.string.rotate), confirm = false, onDismiss = { rotate = false }) {
-            rotate = false
-            model.rotate(it, null)
-        }
+        var recoveryWords by rememberRetainedText("rotate-words")
+        ProofDialog(
+            title = stringResource(R.string.rotate),
+            proof = rememberProof("rotate-proof"),
+            model = model,
+            ready = recoveryWords.isNotBlank(),
+            optional = true,
+            onDismiss = { rotate = false },
+            more = {
+                OutlinedTextField(
+                    recoveryWords,
+                    { recoveryWords = it },
+                    label = { Text(stringResource(R.string.recovery_words)) },
+                    minLines = 3,
+                )
+            },
+        ) { model.rotate(recoveryWords, it) }
     }
     if (upload) {
         AlertDialog(
@@ -497,53 +543,104 @@ private fun WithAccount(
     }
 }
 
-/** Makes and shows a new recovery key after the current password; the old words stop working. */
+/** Makes and shows a new recovery key after a fresh proof; the old words stop working. */
 @Composable
-private fun NewRecoveryKey(model: SyncViewModel) {
-    var open by rememberSaveable { mutableStateOf(false) }
+private fun NewRecoveryKey(
+    model: SyncViewModel,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+) {
     SettingsRow(
         Icons.Filled.Key,
         stringResource(R.string.new_recovery_key),
         subtitle = stringResource(R.string.new_recovery_key_hint),
-        onClick = { open = true },
+        onClick = { onOpen(true) },
     )
-    if (open) {
-        PasswordDialog(stringResource(R.string.new_recovery_key), confirm = false, onDismiss = { open = false }) {
-            open = false
-            model.newRecoveryKey(it)
-        }
-    }
+    if (!open) return
+    val proof = rememberProof("recovery-proof")
+    ProofDialog(stringResource(R.string.new_recovery_key), proof, model, onDismiss = { onOpen(false) }) { model.newRecoveryKey(it) }
 }
 
-/** New master password, proved by the current one or by the 24 recovery words (after recovery). */
+/** New master password, proved by the current one or, when it is forgotten, by an emailed code. */
 @Composable
 private fun ChangePassword(model: SyncViewModel) {
     var open by rememberSaveable { mutableStateOf(false) }
     SettingsRow(Icons.Filled.Key, stringResource(R.string.change_password), onClick = { open = true })
     if (!open) return
-    var current by rememberRetainedText("change-current")
-    var words by rememberRetainedText("change-words")
     var next by rememberRetainedText("change-new")
     var repeat by rememberRetainedText("change-repeat")
-    val ok = next.length >= MIN_NEW_PASSWORD && next == repeat && (current.isNotEmpty() || words.isNotBlank())
+    val proof = rememberProof("change-proof")
+    ProofDialog(
+        title = stringResource(R.string.change_password),
+        proof = proof,
+        model = model,
+        ready = next.length >= MIN_NEW_PASSWORD && next == repeat,
+        onDismiss = { open = false },
+        more = {
+            PasswordField(next, { next = it }, stringResource(R.string.new_password))
+            PasswordField(repeat, { repeat = it }, stringResource(R.string.password_repeat))
+        },
+    ) { model.changePassword(next, it) }
+}
+
+/** What the person typed to prove it is them. Kept across a fold, never saved to disk. */
+private class ProofState(
+    val secret: MutableState<String>,
+    val byCode: MutableState<Boolean>,
+)
+
+@Composable
+private fun rememberProof(key: String): ProofState {
+    val secret = rememberRetainedText(key)
+    val byCode = rememberSaveable { mutableStateOf(false) }
+    return ProofState(secret, byCode)
+}
+
+/** Asks for the current password, or for the code emailed on request, before a change to the account's keys. */
+@Composable
+private fun ProofDialog(
+    title: String,
+    proof: ProofState,
+    model: SyncViewModel,
+    onDismiss: () -> Unit,
+    ready: Boolean = true,
+    /** The proof may be left empty (an account with neither a password nor an email). */
+    optional: Boolean = false,
+    more: @Composable () -> Unit = {},
+    onProof: (ReauthProof) -> Unit,
+) {
+    var secret by proof.secret
+    var byCode by proof.byCode
     AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.change_password)) },
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
-                PasswordField(current, { current = it }, stringResource(R.string.current_password))
-                OutlinedTextField(words, { words = it }, label = { Text(stringResource(R.string.or_recovery_words)) }, minLines = 2)
-                PasswordField(next, { next = it }, stringResource(R.string.new_password))
-                PasswordField(repeat, { repeat = it }, stringResource(R.string.password_repeat))
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                if (byCode) {
+                    OutlinedTextField(
+                        secret,
+                        { secret = it.filter(Char::isDigit).take(EMAIL_CODE_LENGTH) },
+                        label = { Text(stringResource(R.string.account_email_code)) },
+                        singleLine = true,
+                    )
+                } else {
+                    PasswordField(secret, { secret = it }, stringResource(R.string.current_password))
+                    TextButton(onClick = {
+                        secret = ""
+                        byCode = true
+                        model.sendProofCode()
+                    }) { Text(stringResource(R.string.account_send_code)) }
+                }
+                more()
             }
         },
         confirmButton = {
-            TextButton(enabled = ok, onClick = {
-                open = false
-                model.changePassword(next, current, words)
+            TextButton(enabled = ready && (optional || secret.isNotEmpty()), onClick = {
+                onDismiss()
+                onProof(if (byCode) ReauthProof.EmailCode(secret) else ReauthProof.Password(secret))
             }) { Text(stringResource(R.string.ok)) }
         },
-        dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

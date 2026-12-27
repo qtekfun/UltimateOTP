@@ -79,7 +79,7 @@ def test_stale_signup_keeps_the_emailed_code(make_mail: Callable[..., Mail]) -> 
             "email_code": code,
             "device": {
                 "ed25519_public_key": phone.ed25519,
-                "x25519_public_key": phone.x25519,
+                "kem_public_key": phone.kem,
                 "label": "Skewed phone",
             },
             "keys": vault.key_bundle(PASSWORD, secrets.token_bytes(32)),

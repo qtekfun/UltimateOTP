@@ -1,0 +1,3 @@
+- New icon: a padlock that shows a code and the time it has left.
+- The name under the icon is now OTP.
+- Updated libraries and build tools, with no known vulnerability left in them.

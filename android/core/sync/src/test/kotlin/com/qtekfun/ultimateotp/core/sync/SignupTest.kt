@@ -95,6 +95,7 @@ class SignupTest {
             val (ticket, _) = b.login.requestCode(server.url, "new@example.org")
             b.login.verifyCode(ticket, server.codeFor("new@example.org")!!)
             b.login.complete(ticket, "correct horse battery", "Phone B")
+            b.login.unlock(ticket, draft.recoveryWords.joinToString(" "))
             assertInstanceOf(SyncResult.Synced::class.java, b.engine.sync())
             assertEquals(listOf("alice", "bob"), b.store.items().map { it.otp.label })
             assertEquals(
@@ -214,7 +215,7 @@ class SignupTest {
             val other = DeviceKeys.generate()
 
             fun request(code: String?) =
-                SignupRequest("new@example.org", code, NewDevice(device.ed25519PublicB64u, device.x25519PublicB64u, "A"), bundle)
+                SignupRequest("new@example.org", code, NewDevice(device.ed25519PublicB64u, device.kemPublicB64u, "A"), bundle)
 
             suspend fun code(): String {
                 api.requestEmailCode("new@example.org")

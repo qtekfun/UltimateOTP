@@ -18,6 +18,14 @@ data class PinnedDevice(
     /** Vouched for by a pinned device (pairing certificate) or confirmed by the user here. */
     val trusted: Boolean = true,
     val revoked: Boolean = false,
+    /**
+     * The key it receives the vault key with, once a confirmed device certified it or the user
+     * confirmed the device here. Without it the device never gets a new vault key from this one:
+     * [trusted] alone (found in the list at enrollment) only means that its commits are accepted.
+     */
+    val kem: String? = null,
+    /** Left out of a rotation this device adopted: only the user can bring it back. */
+    val dropped: Boolean = false,
 )
 
 /** Everything non-secret the client remembers about its account. */
@@ -29,6 +37,8 @@ data class AccountState(
     val label: String = "",
     /** The highest vault version whose signed head this device accepted (rollback floor). */
     val acceptedVersion: Long = 0,
+    /** SHA-256 of the manifest accepted at [acceptedVersion]: the same version never has two contents. */
+    val acceptedManifest: String? = null,
     val keyEpoch: Long = 1,
     val keysRevision: Long = 1,
     val devicesRevision: Long = 0,

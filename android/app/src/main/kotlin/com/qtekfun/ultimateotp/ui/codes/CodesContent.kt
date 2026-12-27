@@ -3,12 +3,15 @@
 
 package com.qtekfun.ultimateotp.ui.codes
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,29 +23,35 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
@@ -50,8 +59,13 @@ import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -62,6 +76,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
@@ -97,8 +113,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.core.sync.model.VaultItem
-import com.qtekfun.ultimateotp.ui.components.UotpLogo
+import com.qtekfun.ultimateotp.ui.components.SegmentGap
 import com.qtekfun.ultimateotp.ui.components.WidthClass
+import com.qtekfun.ultimateotp.ui.components.segmentShape
 import com.qtekfun.ultimateotp.ui.theme.Space
 import com.qtekfun.ultimateotp.ui.theme.status
 import java.util.UUID
@@ -106,6 +123,7 @@ import java.util.UUID
 private val ListMinCell = 340.dp
 private val GridMinCell = 168.dp
 private val FabClearance = 96.dp
+private const val HALF = 0.5f
 
 /**
  * The codes screen, stateless: the accounts, the clock [now] and what is open ([ui]) in; user intents out.
@@ -125,7 +143,13 @@ fun CodesContent(
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val gridState = rememberLazyGridState()
-    val fabExpanded by remember { derivedStateOf { gridState.firstVisibleItemIndex == 0 } }
+    val detail = items.firstOrNull { it.id == ui.detailId }
+    if (detail != null && widthClass != WidthClass.EXPANDED) {
+        // Unfolded, the same account is already large in the second pane.
+        DetailScreen(detail, now, ui, on, modifier, snackbar)
+        CodesSheets(items, ui, on)
+        return
+    }
     Scaffold(
         modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
@@ -138,25 +162,15 @@ fun CodesContent(
             }
         },
         floatingActionButton = {
-            if (items.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = { on.onAddSheet(true) },
-                    expanded = fabExpanded,
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.add_account)) },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+            if (items.isNotEmpty()) AddMenu(ui.addMenu, on)
         },
     ) { padding ->
         val filtered = filterItems(items, ui.query, ui.tag)
         when {
             items.isEmpty() -> {
                 EmptyCodes(
-                    onAdd = { on.onAddSheet(true) },
-                    onImport = { on.onAdd(AddMode.IMPORT) },
-                    Modifier.padding(padding),
+                    onAdd = on.onAdd,
+                    modifier = Modifier.padding(padding),
                 )
             }
 
@@ -168,8 +182,107 @@ fun CodesContent(
                 CodesGrid(items, filtered, now, ui, on, padding, gridState, widthClass, Modifier.fillMaxSize())
             }
         }
+        if (ui.addMenu) MenuScrim { on.onAddMenu(false) }
     }
     CodesSheets(items, ui, on)
+}
+
+/** What is behind the open "+" menu: dimmed, and a tap on it closes the menu. */
+@Composable
+private fun MenuScrim(onClose: () -> Unit) {
+    val close = stringResource(R.string.close_menu)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
+            .clickable(interactionSource = null, indication = null, onClickLabel = close, onClick = onClose),
+    )
+}
+
+/** The "+" button, which opens into the three ways to add accounts. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AddMenu(
+    open: Boolean,
+    on: CodesActions,
+) {
+    BackHandler(open) { on.onAddMenu(false) }
+    val label = stringResource(if (open) R.string.close_menu else R.string.add_account)
+    FloatingActionButtonMenu(
+        expanded = open,
+        button = {
+            ToggleFloatingActionButton(
+                checked = open,
+                onCheckedChange = on.onAddMenu,
+                modifier = Modifier.semantics { contentDescription = label },
+            ) {
+                val icon by remember { derivedStateOf { if (checkedProgress > HALF) Icons.Filled.Close else Icons.Filled.Add } }
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.animateIcon({ checkedProgress }),
+                )
+            }
+        },
+    ) {
+        AddChoice(Icons.Filled.QrCodeScanner, R.string.add_scan_title) { on.onAdd(AddMode.SCAN) }
+        AddChoice(Icons.Filled.Keyboard, R.string.add_manual_title) { on.onAdd(AddMode.MANUAL) }
+        AddChoice(Icons.Filled.FileUpload, R.string.add_import_title) { on.onAdd(AddMode.IMPORT) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FloatingActionButtonMenuScope.AddChoice(
+    icon: ImageVector,
+    text: Int,
+    onClick: () -> Unit,
+) {
+    FloatingActionButtonMenuItem(
+        onClick = onClick,
+        icon = { Icon(icon, contentDescription = null) },
+        text = { Text(stringResource(text)) },
+    )
+}
+
+/** One account large on a phone, with the pin in the top bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailScreen(
+    item: VaultItem,
+    now: Long,
+    ui: CodesUi,
+    on: CodesActions,
+    modifier: Modifier,
+    snackbar: SnackbarHostState,
+) {
+    BackHandler { on.onDetail(null) }
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = { on.onDetail(null) }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = { PinButton(item, on) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+    ) { padding ->
+        CodeDetail(
+            item = item,
+            now = now,
+            copied = ui.copiedId == item.id,
+            on = on,
+            pinInRow = false,
+            modifier = Modifier.fillMaxSize().padding(padding),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -182,17 +295,14 @@ private fun CodesTopBar(
 ) {
     LargeTopAppBar(
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Md)) {
-                UotpLogo(size = 32.dp)
-                Text(stringResource(R.string.app_name), maxLines = 1)
-            }
+            Text(stringResource(R.string.codes_title), style = MaterialTheme.typography.displaySmall, maxLines = 1)
         },
         actions = {
             if (count > 0) {
                 IconButton(onClick = { on.onSearching(true) }) { Icon(Icons.Filled.Search, stringResource(R.string.search)) }
             }
             SyncStatusButton(ui.sync, on.onSync)
-            IconButton(onClick = on.onLock) { Icon(Icons.Filled.Lock, stringResource(R.string.lock_now)) }
+            FilledTonalIconButton(onClick = on.onLock) { Icon(Icons.Filled.Lock, stringResource(R.string.lock_now)) }
             OverflowMenu(on)
         },
         scrollBehavior = scroll,
@@ -301,8 +411,9 @@ private fun SyncStatusButton(
     }
 }
 
+/** The icon and the words of a sync state. */
 @Composable
-private fun syncVisual(state: SyncIndicator): Pair<ImageVector, String> =
+internal fun syncVisual(state: SyncIndicator): Pair<ImageVector, String> =
     when (state) {
         SyncIndicator.LOCAL -> Icons.Filled.PhoneAndroid to stringResource(R.string.sync_state_local)
         SyncIndicator.SYNCING -> Icons.Filled.Sync to stringResource(R.string.sync_state_syncing)
@@ -379,6 +490,8 @@ private fun CodesGrid(
             widthClass == WidthClass.COMPACT -> GridCells.Fixed(1)
             else -> GridCells.Adaptive(ListMinCell)
         }
+    // One column of rows is one block, as in the other apps; several columns stay separate cards.
+    val block = !ui.grid && widthClass == WidthClass.COMPACT
     val tags = remember(items) { allTags(items) }
     val filtering = ui.query.isNotBlank() || ui.tag != null
     val pinnedTitle = stringResource(R.string.section_pinned)
@@ -400,20 +513,20 @@ private fun CodesGrid(
                 bottom = padding.calculateBottomPadding() + FabClearance,
             ),
         horizontalArrangement = Arrangement.spacedBy(Space.Md),
-        verticalArrangement = Arrangement.spacedBy(Space.Md),
+        verticalArrangement = Arrangement.spacedBy(if (block) SegmentGap else Space.Md),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
-            FilterRow(tags, ui.tag, ui.grid, filtered.size, filtering, on)
+            Box(Modifier.padding(bottom = if (block) Space.Sm else 0.dp)) { FilterRow(tags, ui.tag, ui.grid, filtered.size, filtering, on) }
         }
         if (filtered.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { NoResults(Modifier.padding(top = Space.Huge)) }
         }
         if (pinned.isNotEmpty()) {
             header("pinned", pinnedTitle)
-            cards(pinned, now, ui, on, reorder.takeIf { canReorder })
+            cards(pinned, now, ui, on, reorder.takeIf { canReorder }, block)
             header("all", allTitle)
         }
-        cards(rest, now, ui, on, reorder.takeIf { canReorder })
+        cards(rest, now, ui, on, reorder.takeIf { canReorder }, block)
     }
 }
 
@@ -425,8 +538,8 @@ private fun LazyGridScope.header(
         Text(
             title,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = Space.Xs, top = Space.Sm).semantics { contentDescription = title },
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = Space.Sm, top = Space.Md, bottom = Space.Xs).semantics { contentDescription = title },
         )
     }
 }
@@ -437,16 +550,18 @@ private fun LazyGridScope.cards(
     ui: CodesUi,
     on: CodesActions,
     reorder: ReorderState?,
+    block: Boolean,
 ) {
-    items(list, key = { it.id }) { item ->
+    itemsIndexed(list, key = { _, item -> item.id }) { index, item ->
         val moveUp = stringResource(R.string.move_up)
         val moveDown = stringResource(R.string.move_down)
-        val index = list.indexOfFirst { it.id == item.id }
         val dragging = reorder?.draggedId == item.id
         CodeCard(
             item = item,
             now = now,
             compact = ui.grid,
+            shape = if (block) segmentShape(index, list.size) else MaterialTheme.shapes.large,
+            clearsAfter = ui.clearsAfter,
             selected = item.id == ui.selectedId,
             copied = item.id == ui.copiedId,
             hidden = ui.hideCodes && item.id != ui.revealedId,
@@ -560,26 +675,8 @@ private fun FilterRow(
             )
         } else {
             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
-                item {
-                    FilterChip(
-                        selected = selected == null,
-                        onClick = { on.onTag(null) },
-                        label = { Text(stringResource(R.string.filter_all)) },
-                    )
-                }
-                items(tags) { tag ->
-                    FilterChip(selected = selected == tag, onClick = {
-                        on.onTag(
-                            if (selected ==
-                                tag
-                            ) {
-                                null
-                            } else {
-                                tag
-                            },
-                        )
-                    }, label = { Text(tag) })
-                }
+                item { TagChip(stringResource(R.string.filter_all), selected == null) { on.onTag(null) } }
+                items(tags) { tag -> TagChip(tag, selected == tag) { on.onTag(tag.takeIf { selected != tag }) } }
             }
         }
         IconButton(onClick = on.onToggleGrid) {
@@ -589,6 +686,27 @@ private fun FilterRow(
             )
         }
     }
+}
+
+@Composable
+private fun TagChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text) },
+        leadingIcon = if (selected) ({ Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(18.dp)) }) else null,
+        shape = CircleShape,
+        colors =
+            FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+    )
 }
 
 /** The drag handle of a card (its avatar): follows the finger, and on release reports the drop. */

@@ -59,6 +59,7 @@ class UotpAutofillService : AutofillService() {
     private suspend fun respond(structure: android.app.assist.AssistStructure): FillResponse? {
         val form = StructureParser.parse(structure)
         if (form.fields.isEmpty()) return null
+        val origin = FormOrigin.of(this, form.packageName, form.webDomain)
         diagnostics.event("autofill", "otp field found, vault ${vault.state.value}")
         return when (vault.state.value) {
             VaultState.NONE -> {
@@ -66,12 +67,12 @@ class UotpAutofillService : AutofillService() {
             }
 
             VaultState.LOCKED -> {
-                AutofillResponses.unlockResponse(this, form.fields, form.packageName, form.webDomain)
+                AutofillResponses.unlockResponse(this, form.fields, origin)
             }
 
             VaultState.UNLOCKED -> {
-                val matches = AutofillResponses.matches(vault.items.first(), form.packageName, form.webDomain, packageName)
-                AutofillResponses.datasetsResponse(this, matches, form.fields)
+                val matches = AutofillResponses.matches(vault.items.first(), origin, packageName)
+                AutofillResponses.datasetsResponse(this, matches, form.fields, origin)
             }
         }
     }

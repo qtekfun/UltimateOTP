@@ -5,9 +5,11 @@ package com.qtekfun.ultimateotp.core.sync
 
 import com.qtekfun.ultimateotp.core.crypto.CryptoException
 import com.qtekfun.ultimateotp.core.otp.OtpAuthUri
+import com.qtekfun.ultimateotp.core.sync.account.ReauthProof
 import com.qtekfun.ultimateotp.core.sync.api.Signer
 import com.qtekfun.ultimateotp.core.sync.api.UotpApi
 import com.qtekfun.ultimateotp.core.sync.fake.InMemorySyncStore
+import com.qtekfun.ultimateotp.core.sync.fake.confirmDevice
 import com.qtekfun.ultimateotp.core.sync.login.AccountProblem
 import com.qtekfun.ultimateotp.core.sync.login.EmailSignup
 import com.qtekfun.ultimateotp.core.sync.login.SrpEmailLogin
@@ -172,12 +174,14 @@ class RealServerContractTest {
     private suspend fun logIn(
         phone: Phone,
         email: String,
+        words: List<String>,
         password: String = PASSWORD,
         label: String = "Phone B",
     ) {
         val (ticket, _) = phone.login.requestCode(url, email)
         assertEquals(false, ticket.codeRequired, "verification is disabled on this server")
         phone.login.complete(phone.login.verifyCode(ticket, ""), password, label)
+        phone.login.unlock(ticket, words.joinToString(" "))
     }
 
     private fun signerOf(phone: Phone): Signer? =
@@ -202,7 +206,7 @@ class RealServerContractTest {
             assertEquals(1L, account.acceptedVersion)
 
             val b = phone()
-            logIn(b, email)
+            logIn(b, email, words)
             assertInstanceOf(SyncResult.Synced::class.java, b.engine.sync())
             assertEquals(listOf("alice", "bob"), labels(b))
             // The secrets, not only the labels: the codes of the two devices agree.
@@ -232,13 +236,13 @@ class RealServerContractTest {
         runBlocking {
             val email = newEmail()
             val a = phone()
-            signUp(a, email)
+            val words = signUp(a, email)
             val b = phone()
-            logIn(b, email)
+            logIn(b, email, words)
             b.engine.sync()
             // A confirms the device it did not pair itself (crypto-format.md §5.2).
             a.engine.devices()
-            a.engine.trustDevice(requireNotNull(b.store.account()).deviceId)
+            a.engine.confirmDevice(requireNotNull(b.store.account()).deviceId)
 
             val events = Channel<ServerEvent>(Channel.UNLIMITED)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -287,9 +291,9 @@ class RealServerContractTest {
             val email = newEmail()
             val a = phone()
             a.store.add(otp("alice"))
-            signUp(a, email)
+            val words = signUp(a, email)
             val b = phone()
-            logIn(b, email)
+            logIn(b, email, words)
             b.engine.sync()
 
             val events = Channel<ServerEvent>(Channel.UNLIMITED)
@@ -339,9 +343,9 @@ class RealServerContractTest {
     fun `password login works on a phone whose clock is an hour off`(): Unit =
         runBlocking {
             val email = newEmail()
-            signUp(phone(), email)
+            val words = signUp(phone(), email)
             val behind = phone { System.currentTimeMillis() / MILLIS - SKEW_S }
-            logIn(behind, email)
+            logIn(behind, email, words)
             assertInstanceOf(SyncResult.Synced::class.java, behind.engine.sync())
         }
 
@@ -350,10 +354,10 @@ class RealServerContractTest {
         runBlocking {
             val a = phone()
             a.store.add(otp("alice"))
-            signUp(a, newEmail())
+            val words = signUp(a, newEmail())
             val c = phone { System.currentTimeMillis() / MILLIS - SKEW_S }
             val token = mintToken(requireNotNull(a.store.account()).accountId)
-            c.engine.enrollWithPassword(url, token, PASSWORD, "Phone C")
+            c.engine.enrollWithRecoveryKey(url, token, words.joinToString(" "), "Phone C")
             assertInstanceOf(SyncResult.Synced::class.java, c.engine.sync())
         }
 
@@ -361,12 +365,12 @@ class RealServerContractTest {
     fun `a wrong password is refused, five of them lock the account, and the answer is the contract's`(): Unit =
         runBlocking {
             val email = newEmail()
-            signUp(phone(), email)
+            val words = signUp(phone(), email)
             val intruder = phone()
             repeat(LOCKOUT_THRESHOLD) {
-                assertThrows<CryptoException.AuthenticationFailed> { runBlocking { logIn(intruder, email, "not the password") } }
+                assertThrows<CryptoException.AuthenticationFailed> { runBlocking { logIn(intruder, email, words, "not the password") } }
             }
-            val locked = assertThrows<Exception> { runBlocking { logIn(intruder, email) } }
+            val locked = assertThrows<Exception> { runBlocking { logIn(intruder, email, words) } }
             assertInstanceOf(AccountProblem.AccountLocked::class.java, AccountProblem.of(locked), locked.toString())
         }
 
@@ -377,7 +381,7 @@ class RealServerContractTest {
             val a = phone()
             a.store.add(otp("alice"))
             val oldWords = signUp(a, email)
-            val newWords = a.engine.newRecoveryKey(PASSWORD)
+            val newWords = a.engine.newRecoveryKey(ReauthProof.Password(PASSWORD))
             assertEquals(24, newWords.size)
             assertNotEquals(oldWords, newWords)
             val token = mintToken(requireNotNull(a.store.account()).accountId)
@@ -393,9 +397,34 @@ class RealServerContractTest {
                 "New words",
             )
             val b = phone()
-            logIn(b, email)
+            logIn(b, email, newWords)
             b.engine.sync()
             assertEquals(listOf("alice"), labels(b))
+        }
+
+    @Test
+    fun `a device paired by QR code gets the vault key sealed to its post-quantum key`(): Unit =
+        runBlocking {
+            val a = phone()
+            a.store.add(otp("alice"))
+            val words = signUp(a, newEmail())
+            val b = phone()
+            val link = a.engine.startPairing()
+            val joined = b.engine.joinPairing(link, "Phone B")
+            val (device, sas) = requireNotNull(a.engine.pairingCandidate(link.pairingId))
+            assertEquals(joined.sasWords, sas)
+            a.engine.approvePairing(link.pairingId, device)
+            b.engine.adoptPairing(joined, "Phone B", requireNotNull(b.engine.awaitPairing(joined)))
+            assertInstanceOf(SyncResult.Synced::class.java, b.engine.sync())
+            assertEquals(listOf("alice"), labels(b))
+
+            // A rotation seals the new key to every device; the password login record is untouched.
+            assertInstanceOf(SyncResult.Synced::class.java, a.engine.rotate(words.joinToString(" "), ReauthProof.Password(PASSWORD)))
+            b.store.add(otp("bob"))
+            assertInstanceOf(SyncResult.Synced::class.java, b.engine.sync())
+            a.engine.sync()
+            assertEquals(listOf("alice", "bob"), labels(a))
+            a.engine.changePassword("another password", ReauthProof.Password(PASSWORD))
         }
 
     @Test

@@ -46,6 +46,7 @@ import com.qtekfun.ultimateotp.core.sync.api.ReauthSrpSession
 import com.qtekfun.ultimateotp.core.sync.api.RecoveryKeys
 import com.qtekfun.ultimateotp.core.sync.api.RemovedCounts
 import com.qtekfun.ultimateotp.core.sync.api.RevokeOthersResult
+import com.qtekfun.ultimateotp.core.sync.api.RosterDto
 import com.qtekfun.ultimateotp.core.sync.api.RotateRequest
 import com.qtekfun.ultimateotp.core.sync.api.SealedVaultKeyDto
 import com.qtekfun.ultimateotp.core.sync.api.ServerInfo
@@ -76,7 +77,7 @@ import java.math.BigInteger
 import kotlin.math.abs
 
 /**
- * An in-memory implementation of the `/otp/v1` contract (contracts/openapi.yaml 1.2.0) on
+ * An in-memory implementation of the `/otp/v1` contract (contracts/openapi.yaml 2.1.0) on
  * MockWebServer, for client tests: it verifies request, head, seal and certificate signatures
  * like the real server, enforces optimistic concurrency, and its [state] can be replaced to
  * simulate a restored backup or tampering. Single account; no rate limits or network policy
@@ -124,6 +125,13 @@ class FakeUotpServer(
     private val pairings = mutableMapOf<String, PairingState>()
     private val nonces = mutableSetOf<String>()
     private var rotationRequired = false
+    private var roster: RosterDto? = null
+
+    /** Test hook: what a hostile server answers in the device list instead of the truth. */
+    var forgedDevices: ((List<Device>) -> List<Device>)? = null
+
+    /** Test hook: the same for the sealed key and the list of devices of a rotation. */
+    var forgedKeys: ((AccountKeys) -> AccountKeys)? = null
 
     private var accountEmail: String? = if (accountExists) DEFAULT_EMAIL else null
 
@@ -346,7 +354,7 @@ class FakeUotpServer(
 
             path == "/otp/v1/devices" -> {
                 device(r)
-                ok(DeviceList.serializer(), DeviceList(devicesRevision, devices.values.toList()))
+                ok(DeviceList.serializer(), DeviceList(devicesRevision, devices.values.toList().let { forgedDevices?.invoke(it) ?: it }))
             }
 
             s.size == 3 && s[0] == "devices" && s[2] == "revoke" -> {
@@ -497,7 +505,7 @@ class FakeUotpServer(
                 if (req.keys != null) fail(CONFLICT, "keys_exist")
                 "token"
             }
-        val d = Device(nextId("dev_"), req.label, req.ed25519, req.x25519, via, null, null, now, null, null)
+        val d = Device(nextId("dev_"), req.label, req.ed25519, req.kem, via, null, null, now, null, null)
         devices[d.deviceId] = d
         devicesRevision++
         return ok(EnrollResponse.serializer(), EnrollResponse(accountId, d, state.head), CREATED)
@@ -509,16 +517,25 @@ class FakeUotpServer(
         if (left <= 0) fail(TOO_MANY, "rate_limited")
         tokens[token] = left - 1
         val b = bundle ?: fail(NOT_FOUND, "not_found")
-        return ok(RecoveryKeys.serializer(), RecoveryKeys(accountId, keyEpoch, keysRevision, b.passwordWrap, b.passwordKdf, b.recoveryWrap))
+        return ok(RecoveryKeys.serializer(), RecoveryKeys(accountId, keyEpoch, keysRevision, b.passwordKdf, b.recoveryWrap))
     }
 
-    private fun accountKeys(r: RecordedRequest): MockResponse {
-        val d = device(r)
+    private fun accountKeys(r: RecordedRequest): MockResponse = keysFor(device(r))
+
+    private fun keysFor(d: Device): MockResponse {
         val b = bundle ?: fail(NOT_FOUND, "not_found")
         val mine = sealedKeys[d.deviceId to keyEpoch]
         return ok(
             AccountKeys.serializer(),
-            AccountKeys(accountId, keyEpoch, keysRevision, b.passwordWrap, b.passwordKdf, b.recoveryWrap, mine),
+            AccountKeys(
+                accountId,
+                keyEpoch,
+                keysRevision,
+                b.passwordKdf,
+                b.recoveryWrap,
+                mine,
+                roster,
+            ).let { forgedKeys?.invoke(it) ?: it },
         )
     }
 
@@ -542,18 +559,17 @@ class FakeUotpServer(
     }
 
     private fun putKeys(r: RecordedRequest): MockResponse {
-        device(r)
+        val d = device(r)
         val req = body(r, PutKeysRequest.serializer())
         if (req.baseRevision != keysRevision) fail(CONFLICT, "keys_revision_conflict")
         if (req.keyEpoch != keyEpoch) fail(CONFLICT, "key_epoch_conflict")
-        val previous = bundle
-        val srp = if (req.passwordWrap == null) null else req.srp ?: previous?.srp
-        bundle = KeyBundleDto(req.passwordWrap, req.passwordKdf, req.recoveryWrap, srp)
+        if (req.recoveryWrap == null && req.srp == null) fail(BAD, "invalid_request")
+        val b = bundle ?: fail(NOT_FOUND, "not_found")
+        checkReauth(req.reauth ?: fail(FORBIDDEN, "reauth_required"))
+        // What is left out stays.
+        bundle = KeyBundleDto(req.passwordKdf ?: b.passwordKdf, req.recoveryWrap ?: b.recoveryWrap, req.srp ?: b.srp)
         keysRevision++
-        return ok(
-            AccountKeys.serializer(),
-            AccountKeys(accountId, keyEpoch, keysRevision, req.passwordWrap, req.passwordKdf, req.recoveryWrap, null),
-        )
+        return keysFor(d)
     }
 
     private fun revoke(
@@ -594,7 +610,7 @@ class FakeUotpServer(
         if (p.status != "open") fail(CONFLICT, "pairing_state")
         val req = body(r, JoinRequest.serializer())
         checkSignature(r, req.ed25519)
-        val joiner = PairingDevice(nextId("dev_"), req.label, req.ed25519, req.x25519)
+        val joiner = PairingDevice(nextId("dev_"), req.label, req.ed25519, req.kem)
         p.joiner = joiner
         p.status = "joined"
         return ok(JoinResponse.serializer(), JoinResponse(id, joiner.deviceId, "joined"))
@@ -608,7 +624,7 @@ class FakeUotpServer(
         val p = pairings[id] ?: fail(NOT_FOUND, "not_found")
         val joiner = p.joiner ?: fail(CONFLICT, "pairing_state")
         val req = body(r, ApproveRequest.serializer())
-        val cert = Statements.device(accountId, joiner.deviceId, joiner.ed25519, joiner.x25519)
+        val cert = Statements.device(accountId, joiner.deviceId, joiner.ed25519, joiner.kem)
         if (!Ed25519.verifyB64u(approver.ed25519, cert, req.deviceSignature)) fail(BAD, "invalid_device_signature")
         val seal = Statements.seal(accountId, keyEpoch, joiner.deviceId, B64u.decode(req.sealedVaultKey))
         if (!Ed25519.verifyB64u(approver.ed25519, seal, req.sealSignature)) fail(BAD, "invalid_seal_signature")
@@ -617,7 +633,7 @@ class FakeUotpServer(
                 joiner.deviceId,
                 joiner.label,
                 joiner.ed25519,
-                joiner.x25519,
+                joiner.kem,
                 "pairing",
                 approver.deviceId,
                 req.deviceSignature,
@@ -734,16 +750,15 @@ class FakeUotpServer(
         val req = body(r, RotateRequest.serializer())
         if (req.baseVersion != state.head.version) fail(CONFLICT, "version_conflict", state.head)
         if (req.newKeyEpoch != keyEpoch + 1) fail(CONFLICT, "key_epoch_conflict", state.head)
+        if (bundle?.srp != null || req.reauth != null) checkReauth(req.reauth ?: fail(FORBIDDEN, "reauth_required"))
         val active =
             devices.values
                 .filter { it.revokedAt == null }
                 .map { it.deviceId }
                 .toSet()
         if (req.deviceKeys.map { it.deviceId }.toSet() != active) fail(BAD, "incomplete_rotation")
-        req.deviceKeys.forEach { k ->
-            val msg = Statements.seal(accountId, req.newKeyEpoch, k.deviceId, B64u.decode(k.sealedVaultKey))
-            if (!Ed25519.verifyB64u(d.ed25519, msg, k.sealSignature)) fail(BAD, "invalid_seal_signature")
-        }
+        checkRotationSignatures(d.ed25519, req, active)
+        roster = RosterDto(req.newKeyEpoch, active.sorted(), d.deviceId, req.rosterSignature)
         val v = req.head.version
         val items = state.items.toMutableMap()
         req.upserts.forEach { items[it.itemId] = Item(it.itemId, v, false, it.blob) }
@@ -751,7 +766,8 @@ class FakeUotpServer(
         if (items.values.any { !it.deleted && it.version != v }) fail(BAD, "incomplete_rotation")
         checkHead(d, v, req.newKeyEpoch, req.head.signature, items)
         keyEpoch = req.newKeyEpoch
-        bundle = req.keys
+        if (req.keys.srp != null) fail(BAD, "invalid_request")
+        bundle = bundle!!.copy(recoveryWrap = req.keys.recoveryWrap)
         keysRevision++
         rotationRequired = false
         req.deviceKeys.forEach {
@@ -764,6 +780,19 @@ class FakeUotpServer(
         trashed.clear()
         record("rotate", d.deviceId, req.head.signature, req.upserts.map { it.itemId }, req.deletes)
         return ok(VaultHead.serializer(), state.head)
+    }
+
+    private fun checkRotationSignatures(
+        signer: String,
+        req: RotateRequest,
+        active: Set<String>,
+    ) {
+        req.deviceKeys.forEach { k ->
+            val msg = Statements.seal(accountId, req.newKeyEpoch, k.deviceId, B64u.decode(k.sealedVaultKey))
+            if (!Ed25519.verifyB64u(signer, msg, k.sealSignature)) fail(BAD, "invalid_seal_signature")
+        }
+        val statement = Statements.roster(accountId, req.newKeyEpoch, active)
+        if (!Ed25519.verifyB64u(signer, statement, req.rosterSignature)) fail(BAD, "invalid_roster_signature")
     }
 
     // ---- history, trash and account management (contract 1.2.0) ---------------------------------
@@ -894,7 +923,7 @@ class FakeUotpServer(
     private fun exportAccount(r: RecordedRequest): MockResponse {
         val me = device(r)
         val b = bundle ?: fail(NOT_FOUND, "not_found")
-        val keys = KeyAttributes(keyEpoch, keysRevision, b.passwordWrap, b.passwordKdf, b.recoveryWrap)
+        val keys = KeyAttributes(keyEpoch, keysRevision, b.passwordKdf, b.recoveryWrap)
         val doc =
             JsonObject(
                 mapOf(
@@ -1020,11 +1049,11 @@ class FakeUotpServer(
         val key = srpKey(bigA, b, bigB, v)
         if (!m1.contentEquals(B64u.decode(req.srpM1))) fail(UNAUTHORIZED, "srp_failed")
         val m2 = group.h(group.pad(bigA), m1, key)
-        val d = Device(nextId("dev_"), req.device.label, req.device.ed25519, req.device.x25519, "password", null, null, now, null, null)
+        val d = Device(nextId("dev_"), req.device.label, req.device.ed25519, req.device.kem, "password", null, null, now, null, null)
         devices[d.deviceId] = d
         devicesRevision++
         val bnd = bundle!!
-        val keys = KeyAttributes(keyEpoch, keysRevision, bnd.passwordWrap, bnd.passwordKdf, bnd.recoveryWrap)
+        val keys = KeyAttributes(keyEpoch, keysRevision, bnd.passwordKdf, bnd.recoveryWrap)
         return ok(SrpLoginResponse.serializer(), SrpLoginResponse(B64u.encode(m2), accountId, d, state.head, keys), CREATED)
     }
 
@@ -1062,7 +1091,7 @@ class FakeUotpServer(
     private fun signup(r: RecordedRequest): MockResponse {
         if (!signupEnabled) fail(FORBIDDEN, "signup_disabled")
         val req = body(r, SignupRequest.serializer())
-        if (req.keys.srp == null || req.keys.passwordWrap == null) fail(BAD, "keys_required")
+        if (req.keys.srp == null) fail(BAD, "keys_required")
         if (!checkCode(req.email, req.emailCode)) fail(UNAUTHORIZED, "invalid_email_code")
         if (accountEmail != null) {
             if (req.email == accountEmail) fail(CONFLICT, "email_taken")
@@ -1075,7 +1104,7 @@ class FakeUotpServer(
         bundle = req.keys
         keysRevision = 1
         val d =
-            Device(nextId("dev_"), req.device.label, req.device.ed25519, req.device.x25519, "signup", null, null, now, null, null)
+            Device(nextId("dev_"), req.device.label, req.device.ed25519, req.device.kem, "signup", null, null, now, null, null)
                 .copy(appVersion = req.device.appVersion)
         devices[d.deviceId] = d
         devicesRevision++

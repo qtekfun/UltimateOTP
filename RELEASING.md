@@ -4,7 +4,7 @@ Releases are built and signed by GitHub Actions (`.github/workflows/release.yml`
 
 ## Signing (one time, by the author)
 
-1. Create the key and back up the file and its password (if it is lost, users must uninstall to update). It lives in `~/keys` like the other projects' keys. Claude never handles key material.
+1. Create the key and back up the file and its password (if it is lost, users must uninstall to update). It lives in `~/keys` like the other projects' keys. Only the author handles key material.
    ```sh
    keytool -genkeypair -v -keystore ~/keys/ultimateotp-release.jks -alias ultimateotp \
      -keyalg RSA -keysize 4096 -validity 10000
@@ -25,7 +25,7 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
 
 - `versionName` is SemVer: `X.Y.Z`, or `X.Y.Z-rc.N` for a release candidate. Before 1.0.0 it is `0.x`.
 - `versionCode` is a plain integer that **goes up by exactly one with every tag, release candidates
-  included**, and is never reused or lowered (so far 1 to 5; 0.3.0 is 6). Both live in
+  included**, and is never reused or lowered (so far 1 to 5; 0.4.0 is 7, 0.5.0 is 8, 0.6.0 is 9, 0.7.0 is 10, 0.8.0 is 11, 0.8.1 is 12, 0.8.2 is 13). Both live in
   `android/app/build.gradle.kts`. F-Droid and Android compare only `versionCode`; the workflow compares
   the tag with `versionName`.
 - Never move or delete a pushed tag. If a release is wrong, fix it and tag the next version: F-Droid
@@ -50,6 +50,7 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
    git tag -a v0.2.0 -m "UltimateOTP 0.2.0" && git push origin v0.2.0
    ```
 7. The Release workflow checks that the tag matches `versionName`, runs `./gradlew check assembleRelease`,
+   signs the APK in a separate job (the only one with the key), checks that signing changed nothing else,
    verifies the signature and version, pushes the server image `ghcr.io/qtekfun/ultimateotp-server:<version>`
    (amd64 + arm64), and publishes the GitHub Release with `UltimateOTP-<version>.apk` and its SHA-256.
    0.x versions and `-rc` tags are published as pre-releases.

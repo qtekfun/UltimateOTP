@@ -6,7 +6,7 @@ package com.qtekfun.ultimateotp.core.sync.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// Models of contracts/openapi.yaml (/otp/v1, contract 1.0.0). Unknown fields are ignored.
+// Models of contracts/openapi.yaml (/otp/v1, contract 2.1.0). Unknown fields are ignored.
 
 @Serializable
 data class ServerInfo(
@@ -27,7 +27,6 @@ data class SrpSetupDto(
 
 @Serializable
 data class KeyBundleDto(
-    @SerialName("password_wrap") val passwordWrap: String? = null,
     @SerialName("password_kdf") val passwordKdf: String? = null,
     @SerialName("recovery_wrap") val recoveryWrap: String,
     val srp: SrpSetupDto? = null,
@@ -36,7 +35,7 @@ data class KeyBundleDto(
 @Serializable
 data class EnrollRequest(
     @SerialName("ed25519_public_key") val ed25519: String,
-    @SerialName("x25519_public_key") val x25519: String,
+    @SerialName("kem_public_key") val kem: String,
     val label: String,
     val keys: KeyBundleDto? = null,
     @SerialName("app_version") val appVersion: String? = null,
@@ -61,7 +60,6 @@ data class RecoveryKeys(
     @SerialName("account_id") val accountId: String,
     @SerialName("key_epoch") val keyEpoch: Long,
     @SerialName("keys_revision") val keysRevision: Long,
-    @SerialName("password_wrap") val passwordWrap: String? = null,
     @SerialName("password_kdf") val passwordKdf: String? = null,
     @SerialName("recovery_wrap") val recoveryWrap: String,
 )
@@ -79,20 +77,29 @@ data class AccountKeys(
     @SerialName("account_id") val accountId: String,
     @SerialName("key_epoch") val keyEpoch: Long,
     @SerialName("keys_revision") val keysRevision: Long,
-    @SerialName("password_wrap") val passwordWrap: String? = null,
     @SerialName("password_kdf") val passwordKdf: String? = null,
     @SerialName("recovery_wrap") val recoveryWrap: String,
     @SerialName("device_key") val deviceKey: SealedVaultKeyDto? = null,
+    val roster: RosterDto? = null,
+)
+
+/** The devices that got the key of [keyEpoch], signed by the device that rotated. */
+@Serializable
+data class RosterDto(
+    @SerialName("key_epoch") val keyEpoch: Long,
+    @SerialName("device_ids") val deviceIds: List<String>,
+    @SerialName("signed_by") val signedBy: String,
+    val signature: String,
 )
 
 @Serializable
 data class PutKeysRequest(
     @SerialName("base_revision") val baseRevision: Long,
     @SerialName("key_epoch") val keyEpoch: Long,
-    @SerialName("password_wrap") val passwordWrap: String? = null,
+    @SerialName("recovery_wrap") val recoveryWrap: String? = null,
     @SerialName("password_kdf") val passwordKdf: String? = null,
-    @SerialName("recovery_wrap") val recoveryWrap: String,
     val srp: SrpSetupDto? = null,
+    val reauth: Reauth? = null,
 )
 
 @Serializable
@@ -100,7 +107,7 @@ data class Device(
     @SerialName("device_id") val deviceId: String,
     val label: String,
     @SerialName("ed25519_public_key") val ed25519: String,
-    @SerialName("x25519_public_key") val x25519: String,
+    @SerialName("kem_public_key") val kem: String,
     @SerialName("enrolled_via") val enrolledVia: String,
     @SerialName("added_by") val addedBy: String? = null,
     @SerialName("added_by_signature") val addedBySignature: String? = null,
@@ -128,7 +135,7 @@ data class PairingDevice(
     @SerialName("device_id") val deviceId: String,
     val label: String,
     @SerialName("ed25519_public_key") val ed25519: String,
-    @SerialName("x25519_public_key") val x25519: String,
+    @SerialName("kem_public_key") val kem: String,
 )
 
 @Serializable
@@ -142,7 +149,7 @@ data class Pairing(
 @Serializable
 data class JoinRequest(
     @SerialName("ed25519_public_key") val ed25519: String,
-    @SerialName("x25519_public_key") val x25519: String,
+    @SerialName("kem_public_key") val kem: String,
     val label: String,
 )
 
@@ -227,6 +234,8 @@ data class RotateRequest(
     val deletes: List<String> = emptyList(),
     val keys: KeyBundleDto,
     @SerialName("device_keys") val deviceKeys: List<DeviceKeyInput>,
+    @SerialName("roster_signature") val rosterSignature: String,
+    val reauth: Reauth? = null,
 )
 
 @Serializable
@@ -311,7 +320,7 @@ data class SrpSession(
 @Serializable
 data class NewDevice(
     @SerialName("ed25519_public_key") val ed25519: String,
-    @SerialName("x25519_public_key") val x25519: String,
+    @SerialName("kem_public_key") val kem: String,
     val label: String,
     @SerialName("app_version") val appVersion: String? = null,
 )
@@ -327,7 +336,6 @@ data class SrpVerifyRequest(
 data class KeyAttributes(
     @SerialName("key_epoch") val keyEpoch: Long,
     @SerialName("keys_revision") val keysRevision: Long,
-    @SerialName("password_wrap") val passwordWrap: String? = null,
     @SerialName("password_kdf") val passwordKdf: String? = null,
     @SerialName("recovery_wrap") val recoveryWrap: String,
 )

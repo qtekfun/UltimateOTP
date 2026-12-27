@@ -16,11 +16,16 @@ import com.qtekfun.ultimateotp.core.crypto.Sodium
 import com.qtekfun.ultimateotp.core.crypto.Srp
 import com.qtekfun.ultimateotp.core.crypto.Statements
 import com.qtekfun.ultimateotp.core.crypto.VaultKeyWraps
+import com.qtekfun.ultimateotp.core.crypto.sha256B64u
 import com.qtekfun.ultimateotp.core.crypto.wipe
+import com.qtekfun.ultimateotp.core.sync.account.ReauthProof
+import com.qtekfun.ultimateotp.core.sync.account.ReauthProver
 import com.qtekfun.ultimateotp.core.sync.api.ApiException
 import com.qtekfun.ultimateotp.core.sync.api.ApproveRequest
 import com.qtekfun.ultimateotp.core.sync.api.CommitRequest
+import com.qtekfun.ultimateotp.core.sync.api.Device
 import com.qtekfun.ultimateotp.core.sync.api.DeviceKeyInput
+import com.qtekfun.ultimateotp.core.sync.api.DeviceList
 import com.qtekfun.ultimateotp.core.sync.api.EnrollRequest
 import com.qtekfun.ultimateotp.core.sync.api.EnrollResponse
 import com.qtekfun.ultimateotp.core.sync.api.HeadInput
@@ -28,12 +33,14 @@ import com.qtekfun.ultimateotp.core.sync.api.JoinRequest
 import com.qtekfun.ultimateotp.core.sync.api.KeyBundleDto
 import com.qtekfun.ultimateotp.core.sync.api.NewDevice
 import com.qtekfun.ultimateotp.core.sync.api.PairingDevice
+import com.qtekfun.ultimateotp.core.sync.api.PairingResult
 import com.qtekfun.ultimateotp.core.sync.api.PutKeysRequest
 import com.qtekfun.ultimateotp.core.sync.api.RotateRequest
 import com.qtekfun.ultimateotp.core.sync.api.SessionInfo
 import com.qtekfun.ultimateotp.core.sync.api.Signer
 import com.qtekfun.ultimateotp.core.sync.api.SignupRequest
 import com.qtekfun.ultimateotp.core.sync.api.SrpAttributes
+import com.qtekfun.ultimateotp.core.sync.api.SrpLoginResponse
 import com.qtekfun.ultimateotp.core.sync.api.SrpSessionRequest
 import com.qtekfun.ultimateotp.core.sync.api.SrpSetupDto
 import com.qtekfun.ultimateotp.core.sync.api.SrpVerifyRequest
@@ -65,6 +72,11 @@ sealed interface SyncResult {
     /** This device was revoked; the account was forgotten, items kept locally. */
     data object Revoked : SyncResult
 
+    /** A rotation was not started: the user has to confirm or revoke these devices first. */
+    data class DevicesToConfirm(
+        val labels: List<String>,
+    ) : SyncResult
+
     data object NoAccount : SyncResult
 }
 
@@ -73,11 +85,12 @@ class HeadRejectedException(
     reason: String,
 ) : Exception(reason)
 
-/** What the joining device shows while it waits for approval. */
-data class JoinedPairing(
+/** What the joining device shows while it waits for approval. Its keys stay in memory until [SyncEngine.adoptPairing]. */
+class JoinedPairing internal constructor(
     val link: PairLink,
     val deviceId: String,
     val sasWords: List<String>,
+    internal val keys: DeviceKeys,
 )
 
 /** A device of the account as the UI shows it. */
@@ -87,6 +100,10 @@ data class DeviceView(
     val trusted: Boolean,
     val revoked: Boolean,
     val isThisDevice: Boolean,
+    /** Six words made from the device's own keys: that device shows the same ones for itself. */
+    val words: List<String> = emptyList(),
+    /** The key the words were made from: the one that [SyncEngine.trustDevice] confirms. */
+    val kem: String = "",
 )
 
 /**
@@ -108,8 +125,8 @@ class SyncEngine(
 
     /**
      * The keys of a new account, made on this device before anything is sent: this offline
-     * vault's key wrapped for a new recovery key and, when there is one, the password, with the
-     * SRP login record (crypto-format.md §4, §4.4). Only wraps leave the device.
+     * vault's key wrapped for a new recovery key and, when there is a password, its SRP login
+     * record (crypto-format.md §4, §4.4). The password never opens anything the server holds.
      */
     class NewAccountKeys internal constructor(
         val bundle: KeyBundleDto,
@@ -122,30 +139,40 @@ class SyncEngine(
 
     /** Wraps this offline vault's key for a new account (slow with a password: Argon2id). */
     fun newAccountKeys(password: String?): NewAccountKeys {
+        val login = password?.let { newLogin(it) }
         val vk = store.vaultKey()
         val rk = RecoveryKey.generate()
-        val kekRk = VaultKeyWraps.recoveryKek(rk)
-        val derived = password?.let { PasswordKdf.deriveNew(it, kdfLadder()) }
         try {
-            val bundle = VaultKeyWraps.bundle(vk, FIRST_EPOCH, kekRk, derived?.second, derived?.first)
-            // The SRP login record (crypto-format.md §4.4) goes with the password wraps.
-            val srp =
-                derived
-                    ?.second
-                    ?.let { kek -> Srp.setup(kek) }
-                    ?.let { SrpSetupDto(it.srpUserId, B64u.encode(it.salt), B64u.encode(it.verifier)) }
-            return NewAccountKeys(bundle.toDto().copy(srp = srp), RecoveryKey.toWords(rk))
+            val wrap = VaultKeyWraps.forRecovery(vk, FIRST_EPOCH, rk)
+            return NewAccountKeys(KeyBundleDto(login?.kdf, wrap, login?.srp), RecoveryKey.toWords(rk))
         } finally {
             vk.wipe()
             rk.wipe()
-            kekRk.wipe()
-            derived?.second?.wipe()
+        }
+    }
+
+    private class NewLogin(
+        val kdf: String,
+        val srp: SrpSetupDto,
+    )
+
+    /** The login record of a new password (crypto-format.md §4.4): Argon2id parameters and SRP verifier. */
+    private fun newLogin(password: String): NewLogin {
+        val (params, kek) = PasswordKdf.deriveNew(password, kdfLadder())
+        try {
+            val srp = Srp.setup(kek)
+            return NewLogin(
+                B64u.encode(params.encode()),
+                SrpSetupDto(srp.srpUserId, B64u.encode(srp.salt), B64u.encode(srp.verifier)),
+            )
+        } finally {
+            kek.wipe()
         }
     }
 
     /**
      * First device of a new account: turns this offline vault into the account's vault. Its vault
-     * key becomes epoch 1, wrapped for the password (if any) and a new recovery key.
+     * key becomes epoch 1, wrapped for a new recovery key; [password], if any, is only for logging in.
      * @return the 24 recovery words, to show once.
      */
     suspend fun bootstrap(
@@ -162,7 +189,7 @@ class SyncEngine(
             val keys = DeviceKeys.generate()
             store.ensureWritable() // again: the key derivation above took seconds
             val request =
-                EnrollRequest(keys.ed25519PublicB64u, keys.x25519PublicB64u, label, created.bundle, api.appVersion, emailCode)
+                EnrollRequest(keys.ed25519PublicB64u, keys.kemPublicB64u, label, created.bundle, api.appVersion, emailCode)
             val response = api.enroll(token, Signer(keys, UotpApi.PENDING), request)
             adoptNewAccount(api, serverUrl, keys, response, label)
             created.recoveryWords
@@ -191,7 +218,7 @@ class SyncEngine(
             SignupRequest(
                 email = email,
                 emailCode = emailCode,
-                device = NewDevice(keys.ed25519PublicB64u, keys.x25519PublicB64u, label, api.appVersion),
+                device = NewDevice(keys.ed25519PublicB64u, keys.kemPublicB64u, label, api.appVersion),
                 keys = created.bundle,
             )
         val response = api.signup(Signer(keys, UotpApi.PENDING), request)
@@ -215,7 +242,7 @@ class SyncEngine(
                 label = label,
                 keyEpoch = FIRST_EPOCH,
                 devicesRevision = response.head.devicesRevision,
-                pinned = listOf(PinnedDevice(response.device.deviceId, keys.ed25519PublicB64u, label)),
+                pinned = listOf(PinnedDevice(response.device.deviceId, keys.ed25519PublicB64u, label, kem = keys.kemPublicB64u)),
                 clockOffset = api.clockOffset,
             )
         val vk = store.vaultKey()
@@ -226,62 +253,82 @@ class SyncEngine(
         }
     }
 
-    /** New or reinstalled device without another device at hand: password path (enrollment token). */
-    suspend fun enrollWithPassword(
-        serverUrl: String,
-        token: String,
-        password: String,
-        label: String,
-    ) = enrollWithKeys(serverUrl, token, label) { keys ->
-        val wraps = requireNotNull(keys.passwordWrap) { "the account has no password path" }
-        VaultKeyWraps.openWithPassword(password, wraps, requireNotNull(keys.passwordKdf), keys.keyEpoch).vaultKey
-    }
-
+    /** New or reinstalled device without another device at hand: enrollment token and the 24 words. */
     suspend fun enrollWithRecoveryKey(
         serverUrl: String,
         token: String,
         words: String,
         label: String,
-    ) = enrollWithKeys(serverUrl, token, label) { keys ->
-        VaultKeyWraps.openWithRecoveryKey(RecoveryKey.fromWords(words), keys.recoveryWrap, keys.keyEpoch)
-    }
-
-    private suspend fun enrollWithKeys(
-        serverUrl: String,
-        token: String,
-        label: String,
-        unwrap: (com.qtekfun.ultimateotp.core.sync.api.RecoveryKeys) -> ByteArray,
     ) = mutex.withLock {
         store.ensureWritable()
         val api = apiFor(serverUrl)
         val wraps = api.recoveryKeys(token)
-        val vk = unwrap(wraps)
-        var writable = false
+        val vk = openWithWords(words, wraps.recoveryWrap, wraps.keyEpoch)
         try {
-            store.ensureWritable() // again: unwrapping with a password took seconds
-            writable = true
-        } finally {
-            if (!writable) vk.wipe()
-        }
-        val keys = DeviceKeys.generate()
-        val response = api.enroll(token, Signer(keys, UotpApi.PENDING), EnrollRequest(keys.ed25519PublicB64u, keys.x25519PublicB64u, label))
-        store.saveDeviceKeys(keys)
-        // Trust on first use: the device list found at enrollment (crypto-format.md §5.2).
-        val devices = api.devices(Signer(keys, response.device.deviceId)).devices
-        val account =
-            AccountState(
-                serverUrl = serverUrl,
-                accountId = response.accountId,
-                deviceId = response.device.deviceId,
-                label = label,
-                keyEpoch = wraps.keyEpoch,
-                keysRevision = wraps.keysRevision,
-                pinned = devices.filter { it.revokedAt == null }.map { PinnedDevice(it.deviceId, it.ed25519, it.label) },
-                clockOffset = api.clockOffset,
+            val keys = DeviceKeys.generate()
+            val request = EnrollRequest(keys.ed25519PublicB64u, keys.kemPublicB64u, label)
+            val response = api.enroll(token, Signer(keys, UotpApi.PENDING), request)
+            adoptExistingAccount(
+                api,
+                keys,
+                vk,
+                AccountState(
+                    serverUrl = serverUrl,
+                    accountId = response.accountId,
+                    deviceId = response.device.deviceId,
+                    label = label,
+                    keyEpoch = wraps.keyEpoch,
+                    keysRevision = wraps.keysRevision,
+                ),
             )
-        store.installVaultKey(vk, wraps.keyEpoch, response.accountId, account)
-        vk.wipe()
+        } finally {
+            vk.wipe()
+        }
     }
+
+    /** This device was registered without another one vouching for it: takes [vk] and the device list it finds. */
+    private suspend fun adoptExistingAccount(
+        api: UotpApi,
+        keys: DeviceKeys,
+        vk: ByteArray,
+        account: AccountState,
+    ) {
+        store.saveDeviceKeys(keys)
+        // Trust on first use (crypto-format.md §5.2): what the listed devices commit is accepted, but
+        // none of them has a confirmed key, so none gets a new vault key before the user confirms it.
+        val devices = api.devices(Signer(keys, account.deviceId)).devices
+        val pinned =
+            devices.filter { it.revokedAt == null }.map {
+                PinnedDevice(it.deviceId, it.ed25519, it.label, kem = keys.kemPublicB64u.takeIf { _ -> it.deviceId == account.deviceId })
+            }
+        store.installVaultKey(vk, account.keyEpoch, account.accountId, account.copy(pinned = pinned, clockOffset = api.clockOffset))
+    }
+
+    /**
+     * The vault key inside [recoveryWrap].
+     * @throws CryptoException.AuthenticationFailed for words that are mistyped or not this account's.
+     */
+    private fun openWithWords(
+        words: String,
+        recoveryWrap: String,
+        keyEpoch: Long,
+    ): ByteArray {
+        val rk = recoveryKeyOf(words)
+        try {
+            return VaultKeyWraps.openWithRecoveryKey(rk, recoveryWrap, keyEpoch)
+        } finally {
+            rk.wipe()
+        }
+    }
+
+    private fun recoveryKeyOf(words: String): ByteArray =
+        try {
+            RecoveryKey.fromWords(words)
+        } catch (e: IllegalArgumentException) {
+            throw CryptoException.AuthenticationFailed("wrong recovery key", e)
+        } catch (e: CryptoException.InvalidFormat) {
+            throw CryptoException.AuthenticationFailed("mistyped recovery key", e)
+        }
 
     /** What `/srp/session` returned, plus our private ephemeral (memory only). */
     class SrpHandshake(
@@ -305,151 +352,155 @@ class SyncEngine(
         return SrpHandshake(email, attributes, started.sessionId, B64u.decode(started.srpB), privateA)
     }
 
+    /** Logged in with the password, and still without the vault key: [finishLogin] opens it. Memory only. */
+    class PendingLogin internal constructor(
+        internal val serverUrl: String,
+        internal val keys: DeviceKeys,
+        internal val login: SrpLoginResponse,
+        internal val label: String,
+    )
+
     /**
-     * Login step 5: proves the password, checks the server's proof, unwraps the vault key and
-     * registers this device. @throws CryptoException.AuthenticationFailed for a wrong password.
+     * Login step 5: proves the password, checks the server's proof and registers this device. The
+     * password opens nothing: the vault key comes with [finishLogin].
+     * @throws CryptoException.AuthenticationFailed for a wrong password.
      */
     suspend fun completeSrp(
         serverUrl: String,
         handshake: SrpHandshake,
         password: String,
         label: String,
-    ) = mutex.withLock {
-        val api = apiFor(serverUrl)
-        val params = KdfParams.decode(B64u.decode(handshake.attributes.passwordKdf)).checkReaderLimits()
-        val kek = PasswordKdf.derive(password, params)
-        try {
-            val session =
-                Srp.start(
-                    kek,
-                    handshake.attributes.srpUserId,
-                    B64u.decode(handshake.attributes.srpSalt),
-                    privateA = handshake.privateA,
-                )
-            val m1 = session.proof(handshake.serverB)
-            // After the slow key derivation, right before the request that registers this device.
-            store.ensureWritable()
-            val keys = DeviceKeys.generate()
-            val login =
-                try {
-                    api.srpVerify(
-                        Signer(keys, UotpApi.PENDING),
-                        SrpVerifyRequest(
-                            handshake.sessionId,
-                            B64u.encode(m1),
-                            NewDevice(keys.ed25519PublicB64u, keys.x25519PublicB64u, label, api.appVersion),
-                        ),
+    ): PendingLogin =
+        mutex.withLock {
+            val api = apiFor(serverUrl)
+            val params = KdfParams.decode(B64u.decode(handshake.attributes.passwordKdf)).checkReaderLimits()
+            val kek = PasswordKdf.derive(password, params)
+            try {
+                val session =
+                    Srp.start(
+                        kek,
+                        handshake.attributes.srpUserId,
+                        B64u.decode(handshake.attributes.srpSalt),
+                        privateA = handshake.privateA,
                     )
-                } catch (e: ApiException) {
-                    if (e.code == "srp_failed") throw CryptoException.AuthenticationFailed("wrong password")
-                    throw e
-                }
-            if (!session.verifyServer(B64u.decode(login.srpM2))) reject("the server did not prove it knows the verifier")
-            val wrap = login.keys.passwordWrap ?: reject("no password wrap")
-            val vk = VaultKeyWraps.openWithKek(kek, wrap, params, login.keys.keyEpoch).vaultKey
-            store.saveDeviceKeys(keys)
-            val devices = api.devices(Signer(keys, login.device.deviceId)).devices
-            val account =
+                val m1 = session.proof(handshake.serverB)
+                // After the slow key derivation, right before the request that registers this device.
+                store.ensureWritable()
+                val keys = DeviceKeys.generate()
+                val login =
+                    try {
+                        api.srpVerify(
+                            Signer(keys, UotpApi.PENDING),
+                            SrpVerifyRequest(
+                                handshake.sessionId,
+                                B64u.encode(m1),
+                                NewDevice(keys.ed25519PublicB64u, keys.kemPublicB64u, label, api.appVersion),
+                            ),
+                        )
+                    } catch (e: ApiException) {
+                        if (e.code == "srp_failed") throw CryptoException.AuthenticationFailed("wrong password")
+                        throw e
+                    }
+                if (!session.verifyServer(B64u.decode(login.srpM2))) reject("the server did not prove it knows the verifier")
+                PendingLogin(serverUrl, keys, login, label)
+            } finally {
+                kek.wipe()
+            }
+        }
+
+    /**
+     * Login step 6: opens the vault key with the 24 [words] and adopts the account. May be repeated
+     * with the same [pending] after a typo or a lost connection.
+     * @throws CryptoException.AuthenticationFailed for wrong words.
+     */
+    suspend fun finishLogin(
+        pending: PendingLogin,
+        words: String,
+    ) = mutex.withLock {
+        val attributes = pending.login.keys
+        val vk = openWithWords(words, attributes.recoveryWrap, attributes.keyEpoch)
+        try {
+            store.ensureWritable()
+            adoptExistingAccount(
+                apiFor(pending.serverUrl),
+                pending.keys,
+                vk,
                 AccountState(
-                    serverUrl = serverUrl,
-                    accountId = login.accountId,
-                    deviceId = login.device.deviceId,
-                    label = label,
-                    keyEpoch = login.keys.keyEpoch,
-                    keysRevision = login.keys.keysRevision,
-                    // Trust on first use, flagged like password enrollment (crypto-format.md §5.2).
-                    pinned = devices.filter { it.revokedAt == null }.map { PinnedDevice(it.deviceId, it.ed25519, it.label) },
-                    clockOffset = api.clockOffset,
-                )
-            store.installVaultKey(vk, login.keys.keyEpoch, login.accountId, account)
-            vk.wipe()
+                    serverUrl = pending.serverUrl,
+                    accountId = pending.login.accountId,
+                    deviceId = pending.login.device.deviceId,
+                    label = pending.label,
+                    keyEpoch = attributes.keyEpoch,
+                    keysRevision = attributes.keysRevision,
+                ),
+            )
         } finally {
-            kek.wipe()
+            vk.wipe()
         }
     }
 
+    /** Emails a code to the account's own address: the proof for [changePassword] and [newRecoveryKey] without the password. */
+    suspend fun requestReauthCode() {
+        val account = requireAccount()
+        api(account).reauthEmailCode(signer(account))
+    }
+
     /**
-     * Sets a new master password (`PUT /otp/v1/account/keys`): new kind 1 and 3 wraps and a new SRP
-     * record. Proves knowledge of the account with the current password or the 24 recovery words
-     * (the path after recovering with the recovery key).
+     * Sets a new master password (`PUT /otp/v1/account/keys`): a new SRP record and nothing else.
+     * [proof] is the current password or, when it is forgotten, the emailed code.
      */
     suspend fun changePassword(
         newPassword: String,
-        currentPassword: String?,
-        recoveryWords: String?,
+        proof: ReauthProof,
     ) = mutex.withLock {
         val account = requireAccount()
-        val api = api(account)
-        val keys = api.accountKeys(signer(account))
-        val (oldKek, _, kekRk) = rotationKeks(keys, currentPassword, recoveryWords)
-        oldKek?.wipe()
-        val (params, kek) = PasswordKdf.deriveNew(newPassword, kdfLadder())
-        val vk = store.vaultKey()
-        try {
-            val bundle = VaultKeyWraps.bundle(vk, account.keyEpoch, kekRk, kek, params)
-            val srp = Srp.setup(kek)
-            val updated =
-                api.putAccountKeys(
-                    signer(account),
-                    PutKeysRequest(
-                        baseRevision = keys.keysRevision,
-                        keyEpoch = keys.keyEpoch,
-                        passwordWrap = bundle.passwordWrap,
-                        passwordKdf = bundle.passwordKdf,
-                        recoveryWrap = bundle.recoveryWrap,
-                        srp = SrpSetupDto(srp.srpUserId, B64u.encode(srp.salt), B64u.encode(srp.verifier)),
-                    ),
-                )
-            store.apply(emptyList(), emptyList(), account.copy(keysRevision = updated.keysRevision))
-        } finally {
-            vk.wipe()
-            kek.wipe()
-            kekRk.wipe()
-        }
+        val login = newLogin(newPassword)
+        putKeys(account, proof) { it.copy(passwordKdf = login.kdf, srp = login.srp) }
     }
 
     /**
      * Makes a new 24-word recovery key (`PUT /otp/v1/account/keys`) and returns its words. The old words
-     * stop working: only the recovery wrap and the recovery KEK inside the password wrap change; the
-     * vault key, the password and the SRP record stay. Proof is the current password, which also
-     * re-wraps the new recovery KEK for the password path.
+     * stop working; the vault key and the password stay.
      */
-    suspend fun newRecoveryKey(currentPassword: String): List<String> =
+    suspend fun newRecoveryKey(proof: ReauthProof): List<String> =
         mutex.withLock {
             val account = requireAccount()
-            val api = api(account)
-            val keys = api.accountKeys(signer(account))
-            val wrap = keys.passwordWrap
-            val kdf = keys.passwordKdf
-            require(wrap != null && kdf != null) { "this account has no password" }
-            val params = KdfParams.decode(B64u.decode(kdf)).checkReaderLimits()
-            val kekPw = PasswordKdf.derive(currentPassword, params)
             val vk = store.vaultKey()
             val recoveryKey = RecoveryKey.generate()
-            val kekRk = VaultKeyWraps.recoveryKek(recoveryKey)
             try {
-                // Fails with AuthenticationFailed for a wrong password before anything is sent.
-                VaultKeyWraps.openWithKek(kekPw, wrap, params, keys.keyEpoch).vaultKey.wipe()
-                val bundle = VaultKeyWraps.bundle(vk, account.keyEpoch, kekRk, kekPw, params)
-                val updated =
-                    api.putAccountKeys(
-                        signer(account),
-                        PutKeysRequest(
-                            baseRevision = keys.keysRevision,
-                            keyEpoch = keys.keyEpoch,
-                            passwordWrap = bundle.passwordWrap,
-                            passwordKdf = bundle.passwordKdf,
-                            recoveryWrap = bundle.recoveryWrap,
-                        ),
-                    )
-                store.apply(emptyList(), emptyList(), account.copy(keysRevision = updated.keysRevision))
+                val wrap = VaultKeyWraps.forRecovery(vk, account.keyEpoch, recoveryKey)
+                putKeys(account, proof) { it.copy(recoveryWrap = wrap) }
                 RecoveryKey.toWords(recoveryKey)
             } finally {
                 vk.wipe()
-                kekPw.wipe()
-                kekRk.wipe()
                 recoveryKey.wipe()
             }
+        }
+
+    /** @throws CryptoException.AuthenticationFailed when the server refuses the password or the code. */
+    private suspend fun putKeys(
+        account: AccountState,
+        proof: ReauthProof,
+        change: (PutKeysRequest) -> PutKeysRequest,
+    ) {
+        val api = api(account)
+        val revision = api.accountKeys(signer(account)).keysRevision
+        val updated =
+            proved {
+                val reauth = ReauthProver(api, signer(account)).prove(proof)
+                // The epoch is this device's: after a rotation it has not seen yet, the server refuses.
+                api.putAccountKeys(signer(account), change(PutKeysRequest(revision, account.keyEpoch, reauth = reauth)))
+            }
+        store.apply(emptyList(), emptyList(), account.copy(keysRevision = updated.keysRevision))
+    }
+
+    /** Runs [block], which carries a proof, and tells a refused proof apart from the other problems. */
+    private suspend fun <T> proved(block: suspend () -> T): T =
+        try {
+            block()
+        } catch (e: ApiException) {
+            if (e.code in WRONG_PROOF) throw CryptoException.AuthenticationFailed("wrong password or code")
+            throw e
         }
 
     /** Session metadata for the "Active sessions" screen (decision 9). */
@@ -465,7 +516,8 @@ class SyncEngine(
         val account = requireAccount()
         val api = api(account)
         val created = api.createPairing(signer(account))
-        return PairLink(api.baseUrl, created.pairingId, created.secret, store.deviceKeys().ed25519PublicB64u)
+        val keys = store.deviceKeys()
+        return PairLink(api.baseUrl, created.pairingId, created.secret, keys.ed25519PublicB64u, sha256B64u(keys.kemPublic))
     }
 
     /** Existing device: the joined device and the six words to compare, or null while nobody joined. */
@@ -473,7 +525,7 @@ class SyncEngine(
         val account = requireAccount()
         val pairing = api(account).pairing(signer(account), pairingId)
         val device = pairing.device ?: return null
-        val words = Sas.words(store.deviceKeys().ed25519Public, B64u.decode(device.ed25519), B64u.decode(device.x25519))
+        val words = Sas.words(store.deviceKeys().ed25519Public, B64u.decode(device.ed25519), B64u.decode(device.kem))
         return device to words
     }
 
@@ -484,9 +536,9 @@ class SyncEngine(
     ) = mutex.withLock {
         val account = requireAccount()
         val keys = store.deviceKeys()
-        val certificate = keys.signB64u(Statements.device(account.accountId, device.deviceId, device.ed25519, device.x25519))
+        val certificate = keys.signB64u(Statements.device(account.accountId, device.deviceId, device.ed25519, device.kem))
         val vk = store.vaultKey()
-        val sealed = SealedVaultKey.seal(vk, account.keyEpoch, account.accountId, B64u.decode(device.x25519))
+        val sealed = SealedVaultKey.seal(vk, account.keyEpoch, account.accountId, B64u.decode(device.kem))
         vk.wipe()
         val sealSignature = keys.signB64u(Statements.seal(account.accountId, account.keyEpoch, device.deviceId, sealed))
         api(account).approve(signer(account), pairingId, ApproveRequest(device.deviceId, certificate, B64u.encode(sealed), sealSignature))
@@ -495,7 +547,7 @@ class SyncEngine(
             emptyList(),
             account.copy(
                 pinned =
-                    account.pinned + PinnedDevice(device.deviceId, device.ed25519, device.label),
+                    account.pinned + PinnedDevice(device.deviceId, device.ed25519, device.label, kem = device.kem),
             ),
         )
     }
@@ -505,46 +557,48 @@ class SyncEngine(
         api(account).reject(signer(account), pairingId)
     }
 
-    /** New device: joins the session of [link]; show the returned words. */
+    /**
+     * New device: joins the session of [link]; show the returned words. Nothing is stored yet, and
+     * a device that already has an account cannot join another one.
+     */
     suspend fun joinPairing(
         link: PairLink,
         label: String,
     ): JoinedPairing {
+        check(store.account() == null) { "this device already has an account" }
+        store.ensureWritable()
         val keys = DeviceKeys.generate()
-        store.saveDeviceKeys(keys)
         val joined =
             apiFor(link.server).join(
                 link.secret,
                 Signer(keys, UotpApi.PENDING),
                 link.pairingId,
-                JoinRequest(keys.ed25519PublicB64u, keys.x25519PublicB64u, label),
+                JoinRequest(keys.ed25519PublicB64u, keys.kemPublicB64u, label),
             )
-        val words = Sas.words(B64u.decode(link.approverEd25519), keys.ed25519Public, keys.x25519Public)
-        return JoinedPairing(link, joined.deviceId, words)
+        val words = Sas.words(B64u.decode(link.approverEd25519), keys.ed25519Public, keys.kemPublic)
+        return JoinedPairing(link, joined.deviceId, words, keys)
     }
 
     /**
-     * New device: polls until the session is decided. On approval verifies the approver against
-     * the QR key, the certificate and the seal signature, then adopts the vault key.
-     * @return true if approved, false if rejected or expired.
+     * New device: polls until the session is decided. Nothing is adopted here: the user has to
+     * confirm the words first, then [adoptPairing] takes the answer.
+     * @return the approval, or null if it was rejected or expired.
      */
     suspend fun awaitPairing(
         joined: JoinedPairing,
-        label: String,
         pollMillis: Long = POLL_MS,
-    ): Boolean {
-        val keys = store.deviceKeys()
+    ): PairingResult? {
+        val keys = joined.keys
         val api = apiFor(joined.link.server)
         while (true) {
             val result = api.pairingResult(joined.link.secret, Signer(keys, joined.deviceId), joined.link.pairingId)
             when (result.status) {
                 "approved" -> {
-                    adoptPairing(joined, label, keys, result)
-                    return true
+                    return result
                 }
 
                 "rejected", "expired" -> {
-                    return false
+                    return null
                 }
 
                 else -> {
@@ -554,15 +608,21 @@ class SyncEngine(
         }
     }
 
-    private suspend fun adoptPairing(
+    /**
+     * New device, after the user confirmed that both screens show the same words: verifies the
+     * approver against the QR key, the certificate and the seal signature, then adopts the vault key.
+     */
+    suspend fun adoptPairing(
         joined: JoinedPairing,
         label: String,
-        keys: DeviceKeys,
-        result: com.qtekfun.ultimateotp.core.sync.api.PairingResult,
+        result: PairingResult,
     ) = mutex.withLock {
+        check(store.account() == null) { "this device already has an account" }
+        store.ensureWritable()
+        val keys = joined.keys
         val approverKey = result.approver.ed25519
         if (approverKey != joined.link.approverEd25519) reject("approver key differs from the QR code")
-        val cert = Statements.device(result.accountId, joined.deviceId, keys.ed25519PublicB64u, keys.x25519PublicB64u)
+        val cert = Statements.device(result.accountId, joined.deviceId, keys.ed25519PublicB64u, keys.kemPublicB64u)
         val sealed = requireNotNull(result.deviceKey) { "approved without a sealed key" }
         val sealedBytes = B64u.decode(sealed.sealedVaultKey)
         val sealMessage = Statements.seal(result.accountId, sealed.keyEpoch, joined.deviceId, sealedBytes)
@@ -581,12 +641,24 @@ class SyncEngine(
                 keyEpoch = sealed.keyEpoch,
                 pinned =
                     listOf(
-                        PinnedDevice(joined.deviceId, keys.ed25519PublicB64u, label),
-                        PinnedDevice(result.approver.deviceId, approverKey),
+                        PinnedDevice(joined.deviceId, keys.ed25519PublicB64u, label, kem = keys.kemPublicB64u),
+                        PinnedDevice(result.approver.deviceId, approverKey, kem = approverKem(joined, result)),
                     ),
             )
+        store.saveDeviceKeys(keys)
         store.installVaultKey(vk, sealed.keyEpoch, result.accountId, account)
         vk.wipe()
+    }
+
+    /** The approver's own receiving key, if the server's copy is the one the QR code vouches for. */
+    private suspend fun approverKem(
+        joined: JoinedPairing,
+        result: PairingResult,
+    ): String? {
+        if (joined.link.approverKemSha256 == null) return null
+        val devices = apiFor(joined.link.server).devices(Signer(joined.keys, joined.deviceId)).devices
+        val kem = devices.firstOrNull { it.deviceId == result.approver.deviceId }?.kem
+        return kem?.takeIf { sha256B64u(B64u.decode(it)) == joined.link.approverKemSha256 }
     }
 
     // ---- sync ---------------------------------------------------------------------------------
@@ -628,9 +700,9 @@ class SyncEngine(
         val api = api(account)
         val changes = api.vault(signer(account), account.acceptedVersion)
         var current = account
-        if (changes.head.keyEpoch != current.keyEpoch) current = adoptRotatedKey(current, api)
-        val rows = store.rows().associateBy { it.id }.toMutableMap()
-        val cipher = store.cipher()
+        val rotated = if (changes.head.keyEpoch != current.keyEpoch) rotatedKey(changes.head, current, api) else null
+        if (rotated != null) current = rotated.account
+        var rows = store.rows().associateBy { it.id }
         // The server's view after the changes, before merging local edits.
         val server = rows.mapValues { it.value }.toMutableMap()
         for (item in changes.items) {
@@ -645,6 +717,14 @@ class SyncEngine(
         val vanished = vanishedIds(changes, rows.values)
         vanished.forEach { server[it] = server.getValue(it).copy(serverBlob = null, serverDeleted = true) }
         current = verifyHead(changes.head, server.values, current, api)
+        if (rotated != null) {
+            // Only now, with the head that the rotation signed verified, does the new key replace ours.
+            current = current.copy(keyEpoch = changes.head.keyEpoch, keysRevision = rotated.keysRevision)
+            store.installVaultKey(rotated.vaultKey, current.keyEpoch, current.accountId, current.copy(acceptedManifest = null))
+            rotated.vaultKey.wipe()
+            rows = store.rows().associateBy { it.id } // pending items are now under the new key
+        }
+        val cipher = store.cipher()
         var conflicts = 0
         val upserts = mutableListOf<ItemRow>()
         for (id in changes.items.map { UUID.fromString(it.itemId) } + vanished) {
@@ -721,7 +801,11 @@ class SyncEngine(
         val manifest = Statements.manifest(live.map { Statements.ManifestEntry(it.id.toString(), it.serverVersion, it.serverBlob!!) })
         val message = Statements.head(head.accountId, head.version, head.keyEpoch, signedBy, manifest)
         if (!Ed25519.verifyB64u(key, message, head.signature.orEmpty())) reject("bad head signature or manifest")
-        return current
+        val digest = sha256B64u(manifest)
+        if (head.version == account.acceptedVersion && account.acceptedManifest != null && account.acceptedManifest != digest) {
+            reject("version ${head.version} came back with other contents")
+        }
+        return current.copy(acceptedManifest = digest)
     }
 
     private sealed interface Push {
@@ -792,7 +876,7 @@ class SyncEngine(
                             dirty = false,
                         )
                 }
-        store.apply(updates, emptyList(), account.copy(acceptedVersion = version))
+        store.apply(updates, emptyList(), account.copy(acceptedVersion = version, acceptedManifest = sha256B64u(manifest)))
         return Push.Done(toSend.size)
     }
 
@@ -812,7 +896,7 @@ class SyncEngine(
                 }
             val ids = store.rows().map { it.id }
             store.apply(emptyList(), ids, null)
-            store.apply(rows, emptyList(), account.copy(acceptedVersion = 0))
+            store.apply(rows, emptyList(), account.copy(acceptedVersion = 0, acceptedManifest = null))
         }
         return sync()
     }
@@ -820,75 +904,78 @@ class SyncEngine(
     // ---- devices, revocation, rotation -------------------------------------------------------
 
     /**
-     * Re-reads the device list: devices certified by a pinned device are pinned; self-enrolled
-     * ones are listed untrusted until the user confirms them; revoked ones are marked.
+     * Re-reads the device list. A device certified by a confirmed one is confirmed too; one certified
+     * by a device that is only trusted is trusted, no more; the rest are listed until the user confirms
+     * them. A revocation is final.
      */
-    @Suppress("NestedBlockDepth") // Fixpoint over certificate chains.
     private suspend fun refreshDevices(
         account: AccountState,
         api: UotpApi = api(account),
-    ): AccountState {
-        val list = api.devices(signer(account))
-        val pinned = account.pinned.associateBy { it.deviceId }.toMutableMap()
-        var changed = true
-        while (changed) {
-            changed = false
+    ): AccountState = account.withDevices(api.devices(signer(account))).also { store.apply(emptyList(), emptyList(), it) }
+
+    private fun AccountState.withDevices(list: DeviceList): AccountState {
+        val own = store.deviceKeys().kemPublicB64u
+        val known = pinned.associateBy { it.deviceId }.toMutableMap()
+        known[deviceId]?.let { known[deviceId] = it.copy(kem = own) }
+        do {
+            var changed = false
             for (d in list.devices) {
-                val known = pinned[d.deviceId]
-                val revoked = d.revokedAt != null
-                if (known != null) {
-                    if (revoked && !known.revoked) {
-                        pinned[d.deviceId] = known.copy(revoked = true)
-                        changed = true
-                    }
-                    continue
-                }
-                val voucher = d.addedBy?.let { account.copy(pinned = pinned.values.toList()).pinnedKey(it) }
-                val vouched =
-                    voucher != null &&
-                        Ed25519.verifyB64u(
-                            voucher,
-                            Statements.device(account.accountId, d.deviceId, d.ed25519, d.x25519),
-                            d.addedBySignature.orEmpty(),
-                        )
-                if (vouched || d.addedBy == null) {
-                    pinned[d.deviceId] = PinnedDevice(d.deviceId, d.ed25519, d.label, trusted = vouched, revoked = revoked)
+                val before = known[d.deviceId]
+                val start = before ?: PinnedDevice(d.deviceId, d.ed25519, d.label, trusted = false)
+                val after = certified(start, d, d.addedBy?.let(known::get)).let { it.copy(revoked = it.revoked || d.revokedAt != null) }
+                if (after != before) {
+                    known[d.deviceId] = after
                     changed = true
                 }
             }
-        }
-        val next = account.copy(pinned = pinned.values.toList(), devicesRevision = list.devicesRevision)
-        store.apply(emptyList(), emptyList(), next)
-        return next
+        } while (changed)
+        return copy(pinned = known.values.toList(), devicesRevision = list.devicesRevision)
+    }
+
+    /** [device] after reading its certificate in [listed], made by [voucher] (crypto-format.md §5.2). */
+    private fun AccountState.certified(
+        device: PinnedDevice,
+        listed: Device,
+        voucher: PinnedDevice?,
+    ): PinnedDevice {
+        val settled = device.kem != null || device.dropped || device.revoked || device.ed25519 != listed.ed25519
+        val by = voucher?.takeIf { it.trusted && !it.revoked && !settled } ?: return device
+        val statement = Statements.device(accountId, listed.deviceId, listed.ed25519, listed.kem)
+        val valid = Ed25519.verifyB64u(by.ed25519, statement, listed.addedBySignature.orEmpty())
+        return if (valid) device.copy(trusted = true, kem = listed.kem.takeIf { by.kem != null }) else device
     }
 
     /** The "Active sessions" list (decision 9). */
     suspend fun devices(): List<DeviceView> =
         mutex.withLock {
-            val account = refreshDevices(requireAccount())
-            account.pinned.map { DeviceView(it.deviceId, it.label, it.trusted, it.revoked, it.deviceId == account.deviceId) }
+            val before = requireAccount()
+            val list = api(before).devices(signer(before))
+            val account = before.withDevices(list)
+            store.apply(emptyList(), emptyList(), account)
+            account.pinned.map { d ->
+                val kem = d.kem ?: list.devices.firstOrNull { it.deviceId == d.deviceId && it.ed25519 == d.ed25519 }?.kem
+                DeviceView(
+                    deviceId = d.deviceId,
+                    label = d.label,
+                    trusted = d.trusted && d.kem != null,
+                    revoked = d.revoked,
+                    isThisDevice = d.deviceId == account.deviceId,
+                    words = kem?.let { Sas.deviceWords(B64u.decode(d.ed25519), B64u.decode(it)) }.orEmpty(),
+                    kem = kem.orEmpty(),
+                )
+            }
         }
 
-    /** The user confirmed on this device that a self-enrolled device is theirs. */
-    suspend fun trustDevice(deviceId: String) =
+    /** The user confirmed on this device that [view], with the words it showed, is theirs. */
+    suspend fun trustDevice(view: DeviceView) =
         mutex.withLock {
+            require(view.kem.isNotEmpty()) { "no key to confirm" }
             val account = requireAccount()
-            store.apply(
-                emptyList(),
-                emptyList(),
-                account.copy(
-                    pinned =
-                        account.pinned.map {
-                            if (it.deviceId ==
-                                deviceId
-                            ) {
-                                it.copy(trusted = true)
-                            } else {
-                                it
-                            }
-                        },
-                ),
-            )
+            val pinned =
+                account.pinned.map {
+                    if (it.deviceId == view.deviceId && !it.revoked) it.copy(trusted = true, kem = view.kem, dropped = false) else it
+                }
+            store.apply(emptyList(), emptyList(), account.copy(pinned = pinned))
         }
 
     suspend fun revoke(deviceId: String) =
@@ -899,21 +986,28 @@ class SyncEngine(
         }
 
     /**
-     * After a revocation (crypto-format.md §8): new vault key for every remaining device, new
-     * wraps (needs the password, or the recovery words in the paranoid setting).
+     * After a revocation (crypto-format.md §8): new vault key for every remaining device, and for
+     * the recovery key, which is why it needs the 24 words. It goes only to devices whose key is
+     * confirmed on this one, never to a key that the server merely lists.
+     * @param proof the password or the emailed code; null only for an account that has neither.
+     * @throws CryptoException.AuthenticationFailed for wrong words or proof, before anything changes.
      */
+    @Suppress("ReturnCount") // Guard clauses: not in sync, or devices to confirm first.
     suspend fun rotate(
-        password: String?,
-        recoveryWords: String?,
+        recoveryWords: String,
+        proof: ReauthProof?,
     ): SyncResult {
         val first = sync()
         if (first !is SyncResult.Synced) return first
         mutex.withLock {
             store.ensureWritable()
             val account = refreshDevices(requireAccount())
+            val active = account.pinned.filter { !it.revoked }
+            val unconfirmed = active.filter { it.kem == null || !it.trusted }
+            if (unconfirmed.isNotEmpty()) return SyncResult.DevicesToConfirm(unconfirmed.map { it.label })
             val api = api(account)
             val keysNow = api.accountKeys(signer(account))
-            val (kekPw, params, kekRk) = rotationKeks(keysNow, password, recoveryWords)
+            openWithWords(recoveryWords, keysNow.recoveryWrap, keysNow.keyEpoch).wipe()
             val newEpoch = account.keyEpoch + 1
             val newVk = Sodium.random(VK_BYTES)
             val newCipher = VaultCipher(newVk, account.accountId, newEpoch)
@@ -923,33 +1017,34 @@ class SyncEngine(
             val upserts = live.associate { it.id to newCipher.seal(oldCipher.committed(it)!!, version) }
             val manifest = Statements.manifest(upserts.map { (id, blob) -> Statements.ManifestEntry(id.toString(), version, blob) })
             val keys = store.deviceKeys()
-            val active = api.devices(signer(account)).devices.filter { it.revokedAt == null }
-            val sealed =
-                active.map { d ->
-                    val box = SealedVaultKey.seal(newVk, newEpoch, account.accountId, B64u.decode(d.x25519))
-                    DeviceKeyInput(
-                        d.deviceId,
-                        B64u.encode(box),
-                        keys.signB64u(Statements.seal(account.accountId, newEpoch, d.deviceId, box)),
-                    )
-                }
-            val bundle = VaultKeyWraps.bundle(newVk, newEpoch, kekRk, kekPw, params)
+            val sealed = active.map { sealTo(it, newVk, newEpoch, account.accountId, keys) }
+            val recoveryWrap = recoveryKeyOf(recoveryWords).let { rk -> VaultKeyWraps.forRecovery(newVk, newEpoch, rk).also { rk.wipe() } }
             val head = HeadInput(version, keys.signB64u(Statements.head(account.accountId, version, newEpoch, account.deviceId, manifest)))
-            api.rotate(
-                signer(account),
-                RotateRequest(
-                    account.acceptedVersion,
-                    newEpoch,
-                    head,
-                    upserts.map { (id, b) ->
-                        Upsert(id.toString(), B64u.encode(b))
-                    },
-                    emptyList(),
-                    bundle.toDto(),
-                    sealed,
-                ),
-            )
-            val next = account.copy(acceptedVersion = version, keyEpoch = newEpoch, rotationRequired = false)
+            val roster = keys.signB64u(Statements.roster(account.accountId, newEpoch, active.map { it.deviceId }))
+            val reauth = proof?.let { proved { ReauthProver(api, signer(account)).prove(it) } }
+            proved {
+                api.rotate(
+                    signer(account),
+                    RotateRequest(
+                        account.acceptedVersion,
+                        newEpoch,
+                        head,
+                        upserts.map { (id, b) -> Upsert(id.toString(), B64u.encode(b)) },
+                        emptyList(),
+                        KeyBundleDto(recoveryWrap = recoveryWrap),
+                        sealed,
+                        roster,
+                        reauth,
+                    ),
+                )
+            }
+            val next =
+                account.copy(
+                    acceptedVersion = version,
+                    acceptedManifest = sha256B64u(manifest),
+                    keyEpoch = newEpoch,
+                    rotationRequired = false,
+                )
             store.installVaultKey(newVk, newEpoch, account.accountId, next)
             store.apply(
                 live.map { it.copy(serverVersion = version, serverBlob = upserts.getValue(it.id), dirty = false, localBlob = null) },
@@ -957,73 +1052,76 @@ class SyncEngine(
                 next,
             )
             newVk.wipe()
-            kekRk.wipe()
-            kekPw?.wipe()
         }
         return SyncResult.Synced(requireAccount().acceptedVersion, 0, 0)
     }
 
+    /** The new key for [device], under the receiving key confirmed on this device. */
+    private fun sealTo(
+        device: PinnedDevice,
+        vaultKey: ByteArray,
+        epoch: Long,
+        accountId: String,
+        signer: DeviceKeys,
+    ): DeviceKeyInput {
+        val box = SealedVaultKey.seal(vaultKey, epoch, accountId, B64u.decode(requireNotNull(device.kem)))
+        return DeviceKeyInput(
+            device.deviceId,
+            B64u.encode(box),
+            signer.signB64u(Statements.seal(accountId, epoch, device.deviceId, box)),
+        )
+    }
+
     /**
-     * Checks [password] (or [recoveryWords]) against the account's wraps without changing anything,
-     * so a step that needs them (rotation after "sign out everywhere else") fails before it starts.
+     * Checks [recoveryWords] against the account's wrap without changing anything, so a step that
+     * needs them (rotation after "sign out everywhere else") fails before it starts.
      * @throws CryptoException.AuthenticationFailed when they are wrong.
      */
-    suspend fun checkRotationSecret(
-        password: String?,
-        recoveryWords: String?,
-    ) {
+    suspend fun checkRecoveryWords(recoveryWords: String) {
         val account = requireAccount()
         val keys = api(account).accountKeys(signer(account))
-        val (kekPw, _, kekRk) =
-            try {
-                rotationKeks(keys, password, recoveryWords)
-            } catch (e: IllegalArgumentException) {
-                throw CryptoException.AuthenticationFailed("wrong recovery key", e)
-            }
-        kekPw?.wipe()
-        kekRk.wipe()
+        openWithWords(recoveryWords, keys.recoveryWrap, keys.keyEpoch).wipe()
     }
 
-    private fun rotationKeks(
-        keys: com.qtekfun.ultimateotp.core.sync.api.AccountKeys,
-        password: String?,
-        recoveryWords: String?,
-    ): Triple<ByteArray?, KdfParams?, ByteArray> {
-        val wrap = keys.passwordWrap
-        val kdf = keys.passwordKdf
-        if (password != null && wrap != null && kdf != null) {
-            val params = KdfParams.decode(B64u.decode(kdf))
-            val kek = PasswordKdf.derive(password, params)
-            val opened = VaultKeyWraps.openWithKek(kek, wrap, params, keys.keyEpoch)
-            opened.vaultKey.wipe()
-            val kekRk = opened.recoveryKek ?: throw CryptoException.InvalidFormat("password wrap without recovery KEK")
-            return Triple(kek, params, kekRk)
-        }
-        val words = requireNotNull(recoveryWords) { "rotation needs the password or the recovery key" }
-        return Triple(null, null, VaultKeyWraps.recoveryKek(RecoveryKey.fromWords(words)))
-    }
+    /** A new vault key that another device sealed to this one, not installed yet. */
+    private class RotatedKey(
+        val vaultKey: ByteArray,
+        val account: AccountState,
+        val keysRevision: Long,
+    )
 
-    /** Another device rotated: our sealed key for the new epoch must be signed by a pinned device. */
-    private suspend fun adoptRotatedKey(
+    /**
+     * Another device rotated: the epoch only moves forward, our sealed key must be signed by a
+     * trusted device, and so must the list of devices that got it: the ones left out were revoked,
+     * whatever the server says about them (crypto-format.md §5.5).
+     */
+    private suspend fun rotatedKey(
+        head: VaultHead,
         account: AccountState,
         api: UotpApi,
-    ): AccountState {
+    ): RotatedKey {
+        if (head.keyEpoch < account.keyEpoch) reject("the key epoch went back")
         val keys = api.accountKeys(signer(account))
         val sealed = keys.deviceKey ?: reject("no sealed key for the new epoch")
-        var current = account
-        if (current.pinnedKey(sealed.sealedBy) == null) current = refreshDevices(current, api)
+        if (sealed.keyEpoch != head.keyEpoch) reject("sealed key of another epoch")
+        // Always read again: a device revoked since the last time cannot hand out keys.
+        val current = refreshDevices(account, api)
         val sealer = current.pinnedKey(sealed.sealedBy) ?: reject("new key sealed by an untrusted device")
         val box = B64u.decode(sealed.sealedVaultKey)
         if (!Ed25519.verifyB64u(sealer, Statements.seal(account.accountId, sealed.keyEpoch, account.deviceId, box), sealed.sealSignature)) {
             reject("bad seal signature")
         }
+        val roster = keys.roster?.takeIf { it.keyEpoch == sealed.keyEpoch && it.signedBy == sealed.sealedBy } ?: reject("no device list")
+        val statement = Statements.roster(account.accountId, roster.keyEpoch, roster.deviceIds)
+        if (account.deviceId !in roster.deviceIds || !Ed25519.verifyB64u(sealer, statement, roster.signature)) {
+            reject("bad device list")
+        }
+        val pinned =
+            current.pinned.map {
+                if (it.deviceId in roster.deviceIds) it else it.copy(trusted = false, kem = null, dropped = true)
+            }
         val vk = SealedVaultKey.open(store.deviceKeys(), box, sealed.keyEpoch, account.accountId)
-        val next = current.copy(keyEpoch = sealed.keyEpoch, keysRevision = keys.keysRevision)
-        // Committed rows of the old epoch are replaced by the pull that follows (the rotation
-        // rewrote every live item); pending ones are re-encrypted here.
-        store.installVaultKey(vk, sealed.keyEpoch, account.accountId, next)
-        vk.wipe()
-        return next
+        return RotatedKey(vk, current.copy(pinned = pinned), keys.keysRevision)
     }
 
     // ---- helpers ------------------------------------------------------------------------------
@@ -1034,10 +1132,9 @@ class SyncEngine(
 
     private fun api(account: AccountState): UotpApi = apiFor(account.serverUrl).also { it.clockOffset = account.clockOffset }
 
-    private fun com.qtekfun.ultimateotp.core.crypto.KeyBundle.toDto() = KeyBundleDto(passwordWrap, passwordKdf, recoveryWrap)
-
     private companion object {
         const val FIRST_EPOCH = 1L
+        val WRONG_PROOF = setOf("srp_failed", "invalid_email_code", "reauth_required")
         const val MAX_COMMIT_ATTEMPTS = 3
         const val POLL_MS = 2_000L
         const val VK_BYTES = 32

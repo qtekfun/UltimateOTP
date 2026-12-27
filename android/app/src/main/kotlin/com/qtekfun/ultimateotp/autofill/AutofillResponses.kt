@@ -13,6 +13,7 @@ import android.widget.RemoteViews
 import com.qtekfun.ultimateotp.R
 import com.qtekfun.ultimateotp.core.support.autofill.AutofillCandidate
 import com.qtekfun.ultimateotp.core.support.autofill.AutofillMatcher
+import com.qtekfun.ultimateotp.core.support.autofill.MatchKind
 import com.qtekfun.ultimateotp.core.sync.model.VaultItem
 
 /** What the unlock step and the dataset step of autofill are asked to do. */
@@ -25,16 +26,34 @@ internal object AutofillResponses {
             AutofillCandidate(it.id.toString(), it.otp.issuer, it.autofill)
         }
 
+    /** An entry to offer. A guess ([confirm]) is filled only after the user has read where it goes. */
+    class Offer(
+        val item: VaultItem,
+        val confirm: Boolean,
+    )
+
+    /**
+     * A web form is matched by its domain alone (the browser's own package says nothing), and an app
+     * by its package. An app that is not a known browser may show pages too, but its word for the
+     * domain is not taken: what matches by it is always confirmed.
+     */
     fun matches(
         items: List<VaultItem>,
-        packageName: String?,
-        webDomain: String?,
+        origin: FormOrigin,
         ownPackage: String,
-    ): List<VaultItem> {
+    ): List<Offer> {
         val byId = items.associateBy { it.id.toString() }
-        // A web form is matched by its domain alone: the browser's own package says nothing.
-        val pkg = if (webDomain != null) null else packageName
-        return AutofillMatcher.match(candidates(items), pkg, webDomain, ownPackage).mapNotNull { byId[it.candidate.id] }
+        val app = AutofillMatcher.match(candidates(items), origin.packageName, null, ownPackage)
+        val page = AutofillMatcher.match(candidates(items), null, origin.webDomain)
+        val chosen =
+            when {
+                origin.webDomain == null -> app.map { it to (it.kind != MatchKind.EXPLICIT) }
+                origin.knownBrowser -> page.map { it to (it.kind != MatchKind.EXPLICIT) }
+                else -> app.filter { it.kind == MatchKind.EXPLICIT }.map { it to false } + page.map { it to true }
+            }
+        return chosen
+            .distinctBy { it.first.candidate.id }
+            .mapNotNull { (match, confirm) -> byId[match.candidate.id]?.let { Offer(it, confirm) } }
     }
 
     private fun presentation(
@@ -64,8 +83,7 @@ internal object AutofillResponses {
     fun unlockResponse(
         context: Context,
         fields: List<AutofillId>,
-        packageName: String?,
-        webDomain: String?,
+        origin: FormOrigin,
     ): FillResponse =
         FillResponse
             .Builder()
@@ -73,8 +91,8 @@ internal object AutofillResponses {
                 fields.toTypedArray(),
                 authIntent(context, UNLOCK_CODE) {
                     putExtra(AutofillAuthActivity.EXTRA_MODE, MODE_UNLOCK)
-                    putExtra(AutofillAuthActivity.EXTRA_PACKAGE, packageName)
-                    putExtra(AutofillAuthActivity.EXTRA_DOMAIN, webDomain)
+                    putExtra(AutofillAuthActivity.EXTRA_PACKAGE, origin.packageName)
+                    putExtra(AutofillAuthActivity.EXTRA_DOMAIN, origin.webDomain)
                     putParcelableArrayListExtra(AutofillAuthActivity.EXTRA_FIELDS, ArrayList(fields))
                 },
                 presentation(context, context.getString(R.string.autofill_unlock), context.getString(R.string.app_name)),
@@ -88,12 +106,14 @@ internal object AutofillResponses {
     @Suppress("DEPRECATION") // setValue is the only way below API 33, and still works above it.
     fun datasetsResponse(
         context: Context,
-        matches: List<VaultItem>,
+        matches: List<Offer>,
         fields: List<AutofillId>,
+        origin: FormOrigin,
     ): FillResponse? {
         if (matches.isEmpty() || fields.isEmpty()) return null
         val builder = FillResponse.Builder()
-        matches.forEachIndexed { index, item ->
+        matches.forEachIndexed { index, offer ->
+            val item = offer.item
             val dataset =
                 Dataset
                     .Builder(
@@ -106,6 +126,9 @@ internal object AutofillResponses {
                         authIntent(context, DATASET_CODE + index) {
                             putExtra(AutofillAuthActivity.EXTRA_MODE, MODE_DATASET)
                             putExtra(AutofillAuthActivity.EXTRA_ITEM, item.id.toString())
+                            putExtra(AutofillAuthActivity.EXTRA_CONFIRM, offer.confirm)
+                            putExtra(AutofillAuthActivity.EXTRA_PACKAGE, origin.packageName)
+                            putExtra(AutofillAuthActivity.EXTRA_DOMAIN, origin.webDomain)
                             putParcelableArrayListExtra(AutofillAuthActivity.EXTRA_FIELDS, ArrayList(fields))
                         },
                     )

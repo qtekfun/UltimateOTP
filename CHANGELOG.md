@@ -14,6 +14,123 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-27
+
+Android `versionCode` 13. Tag `v0.8.2`. The server and its API do not change.
+
+### Fixed
+
+- The unlock button could do nothing until the app was restarted. When the screen went off, the app asked for the
+  fingerprint too late, Android dropped the request without an answer, and unlocking and syncing kept waiting for it. The
+  app now asks only when it is in front, asks again if there was no answer, and the button always asks.
+
+## [0.8.1] - 2026-12-27
+
+Android `versionCode` 12. Tag `v0.8.1`. The app does not change. If you run a server, update its image; the API and the
+database stay the same.
+
+### Security
+
+- The server image now takes Debian's security fixes when it is built (OpenSSL, glibc and zlib among them), and CI
+  looks for known vulnerabilities in the whole image.
+- The APK is signed in a job of its own, away from the build and its libraries. The key is the same.
+
+## [0.8.0] - 2026-12-27
+
+Android `versionCode` 11. Tag `v0.8.0`. The server and its API do not change.
+
+### Changed
+
+- **New icon**: a padlock that shows a code and the time it has left, on lime. Also on the splash screen, inside the
+  app and as a themed icon.
+- The name under the icon is now **OTP**. In the phone's settings the app is still UltimateOTP.
+
+### Security
+
+- Guava 33.7.2 in the app, and newer versions of the build tools and of the libraries they bring: no known
+  vulnerability is left in either. AGP 9.5.3, Gradle 9.9.4, ktlint-gradle 15.0.1, Roborazzi 1.82.0.
+
+## [0.7.0] - 2026-12-26
+
+Android `versionCode` 10. Tag `v0.7.0`. Server and API contract 2.1.0 (migration 0004). Changing the vault key needs this
+version on both sides. Security fixes from an internal review; **update every phone**, and the server first if you have one.
+
+### Security
+
+- **Pairing** starts only from a code scanned in the app: a link opened from a page or another app does nothing. The
+  phone shows the server and how many entries it will upload, asks for the six words on both screens, and changes
+  nothing before that. A phone with an account cannot be moved to another one.
+- **A new vault key goes only to devices confirmed on the phone that makes it**, under the key confirmed there and not the one
+  the server lists. Devices are confirmed by comparing six words. Changing the key also needs the password or an
+  emailed code, and carries a signed list of devices, so a revocation cannot be hidden from the others.
+- A phone takes a new vault key only after checking everything that comes with it, never an older one, and never two
+  different contents for the same version.
+- **Links that add entries** (`otpauth://`) opened from outside are shown before anything is added.
+- **Autofill** asks before it fills a guessed entry, and says where the code goes. It believes the address of a page
+  only from known browsers, by their signature.
+- A copied code is cleared from the clipboard even if Android ends the app in between.
+- Limits on the size and cost of imported files, and a stricter check of what is a local server address.
+- Server: the lockout also covers logins already under way; an emailed code only works for what it was asked for;
+  revoking a device cancels the invitations it made; the answer for an unknown address no longer stands out;
+  every answer carries `X-Content-Type-Options: nosniff`.
+
+### Fixed
+
+- Creating an account or logging in could stop with "Something went wrong on this phone" after the server had
+  already accepted it, when the end of its answer arrived a moment late. Any other request could fail the same way.
+
+## [0.6.0] - 2026-12-26
+
+Android `versionCode` 9. Tag `v0.6.0`. The server and its API do not change.
+
+### Added
+
+- **Your own icons**: "Change icon" in the edit screen puts an image of the phone, or any of the included
+  logos, on an account. The image is reduced and kept inside the encrypted entry, so it syncs and goes in the
+  encrypted export; the app downloads nothing. Older versions of the app show the letter and keep the image.
+
+### Fixed
+
+- Importing an encrypted export kept no chosen icon.
+- The result of an export or import is shown next to the button; it could be off the screen.
+
+## [0.5.0] - 2026-12-26
+
+Android `versionCode` 8. Tag `v0.5.0`. The server and its API do not change.
+
+### Changed
+
+- The whole app moves to **Material 3 Expressive**: large titles, rows in blocks, shaped logos, a wavy
+  countdown and step bar, and springier motion.
+- Copying a code turns its row green and says when the clipboard is cleared.
+- The "+" button opens into its three choices instead of a sheet.
+- With no accounts yet, "Scan a QR code" goes straight to the camera.
+- Settings start with the sync state and a button to sync now; the theme is chosen in place.
+- The welcome screen is shorter, and the logo has more contrast in the light theme.
+
+### Added
+
+- An account can be shown large on a phone too: long press, "Show large".
+- When opening the codes with the 24 words: a paste button and a count of the words written.
+- Settings have a shortcut to make new recovery words.
+
+## [0.4.0] - 2026-12-26
+
+Android `versionCode` 7. Tag `v0.4.0`. Server API contract **2.0.0**, crypto format **2**. An account made with 0.3.0 or earlier does not work with this
+version: create it again from a phone that has the entries (they stay on the phone). The server upgrade
+runs migration `0003`.
+
+### Security
+
+- **Post-quantum**: the vault key reaches each device with X-Wing (ML-KEM-768 and X25519 together), so a
+  copy of the server's data stays closed even to a future quantum computer.
+- **The password no longer opens anything on the server.** It only logs in. A new device gets the codes from
+  another device (QR code) or with the 24 recovery words. If you lose every device and the words, nobody can
+  recover the codes; the app says so when it shows them.
+- Changing the password or the recovery words needs a fresh proof checked by the server: the current password or a
+  code sent by email.
+- Changing the vault key checks the 24 words first; before, mistyped words were accepted.
+
 ## [0.3.0] - 2026-10-15
 
 Android `versionCode` 6. Tag `v0.3.0`. Server API contract **1.3.0** (server image `0.3.0`; the upgrade
@@ -160,7 +277,8 @@ Android `versionCode` 1. Tag `v0.1.0`. First tagged version; API contract 1.1.0,
   `docs/crypto-vectors/`), checked by both the Android and the server tests.
 - GPL-3.0-or-later license; release workflow that builds and signs the APK from a `v*` tag.
 
-[Unreleased]: https://github.com/qtekfun/UltimateOTP/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/qtekfun/UltimateOTP/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.1.2...v0.2.0

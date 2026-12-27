@@ -80,6 +80,7 @@ internal fun Project.configureQuality(
         apply("app.cash.licensee")
         apply("org.jetbrains.kotlinx.kover")
     }
+    apply(mapOf("from" to isolated.rootProject.projectDirectory.file("gradle/patched.gradle.kts")))
 
     extensions.configure<DetektExtension> {
         buildUponDefaultConfig = true
@@ -114,6 +115,8 @@ internal fun Project.configureQuality(
         allow("MPL-2.0")
         // libsodium's ISC license, as published in the bindings' POM.
         allow("ISC")
+        // The Bouncy Castle licence is the MIT licence, published in its POM as a URL.
+        allowUrl("https://www.bouncycastle.org/licence.html")
     }
 
     tasks.withType<Test>().configureEach {
