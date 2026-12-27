@@ -42,7 +42,7 @@ SRP-6a proof of the password. There is no hosted service and no telemetry.
 | 6 | Revocation, rotation, signed heads | crypto-format 7, 8 | Rollback and fork protection by the signed head, behaviour of a client that was offline, rotation atomicity, what a revoked device can still do or keep. |
 | 7 | Export formats and imports | crypto-format 10, 11; `ExportFile.kt`, `SecretStreamCodec.kt`, `EnteExport.kt`, `core:otp` parsers | Container authentication (header as AD, truncation, `TAG_FINAL`), reader limits against hostile files, parsers for `otpauth://`, `otpauth-migration://` and lists (resource exhaustion, injection into the UI). |
 | 8 | Android storage and lock | `KeystoreSecretStore.kt`, `core:vault`, `AutoLock.kt`, `MainActivity.kt` | Keystore key parameters (AES-256-GCM, StrongBox when present, user authentication validity of 30 s, not invalidated by new biometrics), where plaintext can exist, `FLAG_SECURE`, backup exclusion, what the lock actually protects (see 7). |
-| 9 | libsodium binding workarounds | `PasswordKdf.kt`, `Sodium.kt`, `proguard-rules.pro` | The direct `crypto_pwhash` call over JNA with UTF-8 bytes and `NativeLong` instead of the bindings' `String` API; memory zeroing; R8 keep rules. |
+| 9 | Calls to libsodium | `LibSodium.kt`, `Sodium.kt`, `proguard-rules.pro` | Sizes checked before each call over JNA; `NativeLong` for `size_t`; memory zeroing; R8 keep rules. |
 | 10 | Server data handling and deployment | `server/`, `docs/deploy.md`, `server/Dockerfile`, `server/compose.yaml` | No plaintext or secrets in logs, hardening of the container, defaults of `UOTP_*` settings, enrollment scope, email and ntfy secrets handling. |
 | 11 | Build and release integrity | `.github/workflows/release.yml`, `android/gradle/verification-metadata.xml`, [reproducible-builds.md](reproducible-builds.md) | Dependency pinning, signing, what F-Droid and a user can verify. |
 
@@ -97,9 +97,8 @@ and `server/uv.lock` at the time of writing.
 
 | Component | Version | Role | Licence | Native code |
 |---|---|---|---|---|
-| libsodium | 1.0.20 on Android (version string read from the `libsodium.so` in the AAR); 1.0.19 in the JVM unit tests (from the bindings' JVM artifact, per crypto-format 1) | all primitives above | ISC | yes, prebuilt inside the bindings' AAR |
-| `com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings` | 0.9.5 | Kotlin bindings over JNA; labels itself experimental | Apache-2.0 | `libsodium.so` for arm64-v8a, armeabi-v7a, x86, x86_64 |
-| JNA (`net.java.dev.jna:jna`) | 5.18.1 AAR at runtime (what the bindings depend on); 5.19.1 is compile-only for `PasswordKdf` | calls libsodium | Apache-2.0 or LGPL-2.1+ | `libjnidispatch.so` (ABIs armeabi, mips and mips64 are excluded in `app/build.gradle.kts`) |
+| libsodium | 1.0.23, from the source its author signed, built by `qtekfun/ultimate-sodium` | all primitives above | ISC | yes, built by our own workflow |
+| JNA (`net.java.dev.jna:jna`) | 5.19.1 | calls libsodium | Apache-2.0 or LGPL-2.1+ | `libjnidispatch.so` (ABIs armeabi, mips and mips64 are excluded in `app/build.gradle.kts`) |
 | ZXing core | 3.5.4 | QR decoding | Apache-2.0 | no |
 | CameraX | 1.6.2 | camera frames | Apache-2.0 | no |
 | Room (androidx.room3) | 3.0.3 | local database of ciphertext | Apache-2.0 | no |
@@ -143,12 +142,9 @@ State them plainly; a reviewer should not have to discover them.
    SHA-1) and by self-generated vectors for the production group (4096-bit, SHA-256, `K = H(PAD(S))`),
    which are not an independent third-party reference. Compatibility with Ente's SRP library is not
    claimed. `BigInteger.modPow` and Python's `pow` are not constant time.
-2. **Experimental libsodium bindings.** The ionspin library describes itself as experimental, and a
-   bug in its `pwhash` (UTF-16 length used as the byte length, 64-bit `memlimit` for a C `size_t`) is
-   worked around by calling `crypto_pwhash` directly (not yet reported upstream, per crypto-format 1.3).
-   The prebuilt `libsodium.so` and `libjnidispatch.so` come from Maven Central AARs and are not built in
-   this project's CI. The bindings' API was used with one libsodium call per wrapper call, and pinned by
-   vectors, so replacing them does not change a byte.
+2. **Native code.** `libsodium.so` is our own build of the official source (crypto-format 1.3), called through JNA from
+   `LibSodium.kt`. A wrong size there would read or write outside an array, so every size is checked before the call.
+   `libjnidispatch.so` comes from JNA's AAR in Maven Central and is not built by us.
 3. **No UI or on-device tests so far.** Unit tests run on the JVM (with Robolectric for Android types).
    The release build (R8, resource shrinking) is not exercised by tests, which is how the
    resource-path crash of 0.1.2 reached a release (see [CHANGELOG.md](../CHANGELOG.md)). No automated test exercises the Keystore

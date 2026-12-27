@@ -16,6 +16,16 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // libsodium only comes from here, and nothing else does (docs/crypto-format.md §1.3).
+        exclusiveContent {
+            forRepository {
+                ivy("https://github.com/qtekfun/ultimate-sodium/releases/download") {
+                    patternLayout { artifact("v[revision]/[artifact]-[revision].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("com.qtekfun.sodium") }
+        }
     }
 }
 

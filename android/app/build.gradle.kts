@@ -15,8 +15,8 @@ android {
 
     defaultConfig {
         applicationId = "com.qtekfun.ultimateotp"
-        versionCode = 13
-        versionName = "0.8.2"
+        versionCode = 14
+        versionName = "0.9.0-rc.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -113,6 +113,10 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
 
+    // What `:core:crypto` calls: libsodium and JNA, with their libraries for Android.
+    runtimeOnly(variantOf(libs.sodium.android) { artifactType("aar") })
+    runtimeOnly(variantOf(libs.jna) { artifactType("aar") })
+
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
@@ -172,8 +176,8 @@ listOf("debug", "smoke").forEach { buildType ->
     }
 }
 
-// What R8 did to the classes that are reached by name at run time (JNA binds libsodium by
-// reflection on its interface and structures, Room loads `*_Impl`, the manifest names the
+// What R8 did to the classes that are reached by name at run time (JNA's native half looks for its
+// classes and fields, Room loads `*_Impl`, the manifest names the
 // application and the activity) or through generated code (kotlinx.serialization). A rule that
 // stops working shows up here, on any machine, long before a phone does. Runs R8 once.
 val verifyMinifiedBuild =
@@ -197,14 +201,12 @@ val verifyMinifiedBuild =
                     "com.qtekfun.ultimateotp.UotpApplication",
                     "com.qtekfun.ultimateotp.MainActivity",
                     "com.qtekfun.ultimateotp.core.vault.db.VaultDatabase_Impl",
-                    "com.ionspin.kotlin.crypto.LibsodiumInitializer",
-                    "com.ionspin.kotlin.crypto.JnaLibsodiumInterface",
                     "com.sun.jna.Native",
                     "com.sun.jna.NativeLibrary",
                     "com.sun.jna.NativeLong",
                     "com.sun.jna.Pointer",
                     "com.sun.jna.Structure",
-                    "com.sun.jna.Library\$Handler",
+                    "com.sun.jna.ptr.NativeLongByReference",
                 )
             val mustSurvive =
                 listOf(

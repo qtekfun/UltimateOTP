@@ -110,10 +110,10 @@ internal fun Project.configureQuality(
         allow("Apache-2.0")
         allow("MIT")
         allow("BSD-3-Clause")
-        // JNA (dual LGPL-2.1+/Apache-2.0) and the libsodium loader on the JVM test classpath.
+        // JNA (dual LGPL-2.1+/Apache-2.0).
         allow("LGPL-2.1-or-later")
         allow("MPL-2.0")
-        // libsodium's ISC license, as published in the bindings' POM.
+        // libsodium.
         allow("ISC")
         // The Bouncy Castle licence is the MIT licence, published in its POM as a URL.
         allowUrl("https://www.bouncycastle.org/licence.html")
@@ -128,6 +128,7 @@ internal fun Project.configureQuality(
         add("testRuntimeOnly", libs.findLibrary("junit-vintage-engine").get())
         add("testRuntimeOnly", libs.findLibrary("junit-platform-launcher").get())
     }
+    useNativeLibrariesInUnitTests()
 
     registerForbiddenDependencyCheck(if (android) androidClasspaths(unitTestVariant) else JVM_CLASSPATHS)
     configureCoverage()

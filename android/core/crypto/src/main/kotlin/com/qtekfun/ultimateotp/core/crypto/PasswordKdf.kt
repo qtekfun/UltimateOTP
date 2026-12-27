@@ -3,10 +3,6 @@
 
 package com.qtekfun.ultimateotp.core.crypto
 
-import com.ionspin.kotlin.crypto.LibsodiumInitializer
-import com.sun.jna.Library
-import com.sun.jna.NativeLong
-import java.lang.reflect.Proxy
 import java.text.Normalizer
 
 /**
@@ -67,12 +63,7 @@ class KdfParams(
     }
 }
 
-/**
- * Password key derivation with `crypto_pwhash` (Argon2id). It calls libsodium directly instead of
- * the bindings' `PasswordHash.pwhash`, which passes `String.length` (UTF-16 units) as the byte
- * length of the UTF-8 password and a 64-bit `memlimit` where C expects `size_t`
- * (crypto-format.md §1.3).
- */
+/** Password key derivation with `crypto_pwhash` (Argon2id). */
 object PasswordKdf {
     const val KEY_BYTES = 32
     private const val MIB = 1L shl 20
@@ -118,7 +109,7 @@ object PasswordKdf {
     ): ByteArray {
         Sodium.init()
         val out = ByteArray(KEY_BYTES)
-        val rc = pwhash(out, password, params)
+        val rc = LibSodium.pwhash(out, password, params)
         if (rc != 0) throw CryptoException.KdfFailed("crypto_pwhash failed (out of memory?)")
         return out
     }
@@ -138,34 +129,11 @@ object PasswordKdf {
             for ((ops, mem) in ladder) {
                 val params = KdfParams(ops, mem, salt)
                 val out = ByteArray(KEY_BYTES)
-                if (pwhash(out, bytes, params) == 0) return params to out
+                if (LibSodium.pwhash(out, bytes, params) == 0) return params to out
             }
         } finally {
             bytes.wipe()
         }
         throw CryptoException.KdfFailed("Argon2id needs at least ${ladder.last().second / MIB} MiB")
-    }
-
-    private fun pwhash(
-        out: ByteArray,
-        password: ByteArray,
-        params: KdfParams,
-    ): Int {
-        val handler = Proxy.getInvocationHandler(LibsodiumInitializer.sodiumJna) as Library.Handler
-        val function = handler.nativeLibrary.getFunction("crypto_pwhash")
-        // int crypto_pwhash(uchar *out, ull outlen, const char *passwd, ull passwdlen,
-        //                   const uchar *salt, ull opslimit, size_t memlimit, int alg)
-        return function.invokeInt(
-            arrayOf(
-                out,
-                out.size.toLong(),
-                password,
-                password.size.toLong(),
-                params.salt,
-                params.opsLimit,
-                NativeLong(params.memLimit),
-                KdfParams.ALG_ARGON2ID13,
-            ),
-        )
     }
 }

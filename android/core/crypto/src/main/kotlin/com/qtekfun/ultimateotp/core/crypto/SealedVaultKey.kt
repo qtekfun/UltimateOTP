@@ -3,7 +3,6 @@
 
 package com.qtekfun.ultimateotp.core.crypto
 
-import com.ionspin.kotlin.crypto.kdf.Kdf
 import java.security.MessageDigest
 
 /**
@@ -67,7 +66,7 @@ object SealedVaultKey {
     private fun keyOf(shared: ByteArray): ByteArray {
         Sodium.init()
         try {
-            return Kdf.deriveFromKey(1u, Aead.KEY_BYTES, CONTEXT, shared.asUByteArray()).asByteArray()
+            return LibSodium.subkey(shared, 1, CONTEXT)
         } finally {
             shared.wipe()
         }
@@ -114,10 +113,7 @@ object Sas {
                 .bytes(joinerEd25519)
                 .bytes(joinerKem)
                 .toByteArray()
-        val digest =
-            com.ionspin.kotlin.crypto.generichash.GenericHash
-                .genericHash(input.asUByteArray(), DIGEST_BYTES, null)
-                .asByteArray()
+        val digest = LibSodium.blake2b(input, DIGEST_BYTES)
         val bits = java.math.BigInteger(1, digest.copyOf(USED_BYTES)).shiftRight(SPARE_BITS)
         return List(WORDS) { i -> Bip39.wordlist[bits.shiftRight(BITS_PER_WORD * (WORDS - 1 - i)).toInt() and WORD_MASK] }
     }

@@ -14,6 +14,23 @@ contract (`contracts/openapi.yaml`) have their own version numbers and are menti
 
 ## [Unreleased]
 
+## [0.9.0-rc.1] - 2026-12-27
+
+Android `versionCode` 14. Tag `v0.9.0-rc.1`. The formats, the server and its API do not change: what 0.8.2 encrypted opens
+in this version, and the other way round.
+
+### Changed
+
+- The encryption library is now the official libsodium 1.0.23, built in the open at
+  [ultimate-sodium](https://github.com/qtekfun/ultimate-sodium) from the source that its author signed. It replaces
+  third-party bindings that carried libsodium 1.0.20, whose newer files did not match their source.
+- A new libsodium is proposed by itself in a pull request, with all the tests.
+
+### Security
+
+- The server image has pydantic 2.14.4, which fixes two ways to get unexpected data past the validation. If you run a
+  server, update its image.
+
 ## [0.8.2] - 2026-12-27
 
 Android `versionCode` 13. Tag `v0.8.2`. The server and its API do not change.

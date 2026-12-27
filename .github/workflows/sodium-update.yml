@@ -1,0 +1,136 @@
+# SPDX-FileCopyrightText: 2026 UltimateOTP contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Once a day: is there a new build of libsodium in qtekfun/ultimate-sodium? Then a pull request proposes it, with its
+# hashes, and the whole CI runs on it. A person merges it: this is the library that keeps the vault closed.
+# To try it, run it by hand on a branch with an older version: it proposes to that branch.
+name: New libsodium
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sodium-update
+
+env:
+  SOURCE: qtekfun/ultimate-sodium
+
+jobs:
+  # Runs Gradle, so it cannot write anywhere.
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look, and check who built it
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(sed -nE 's/^sodium = "([^"]+)"$/\1/p' android/gradle/libs.versions.toml)
+          tag=$(gh api "repos/$SOURCE/releases/latest" --jq .tag_name)
+          [[ -n "$current" && "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-[0-9]+)$ ]] || { echo "::error::Unexpected version: $current, $tag"; exit 1; }
+          new=${BASH_REMATCH[1]}
+          if [[ "$new" == "$current" || "$(printf '%s\n%s\n' "$current" "$new" | sort -V | tail -n 1)" != "$new" ]]; then
+            echo "$current is the latest"; exit 0
+          fi
+          if [[ -n "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "sodium-$new" --state all --json number --jq '.[].number')" ]]; then
+            echo "$new was already proposed"; exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/sodium"
+          gh release download "$tag" --repo "$SOURCE" --dir "$RUNNER_TEMP/sodium"
+          for f in "$RUNNER_TEMP/sodium/sodium-android-$new."{aar,pom} "$RUNNER_TEMP/sodium/sodium-jvm-$new.jar"; do
+            gh attestation verify "$f" --repo "$SOURCE" --signer-workflow "$SOURCE/.github/workflows/build.yml" --source-ref refs/heads/master
+          done
+          sed -i -E "s/^sodium = \"[^\"]+\"$/sodium = \"$new\"/" android/gradle/libs.versions.toml
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.look.outputs.new != ''
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: steps.look.outputs.new != ''
+
+      # The app asks for the Android library, the licence check for its POM and the tests for the JVM one.
+      - name: Record the hashes, and test the encryption
+        if: steps.look.outputs.new != ''
+        working-directory: android
+        run: ./gradlew --no-configuration-cache --write-verification-metadata sha256 :core:crypto:test :app:mergeReleaseNativeLibs :app:licenseeAndroidRelease --console=plain
+
+      - name: Only libsodium changed, and its hashes are those of the verified files
+        if: steps.look.outputs.new != ''
+        env:
+          NEW: ${{ steps.look.outputs.new }}
+        run: python3 -I tools/release/sodium_update.py "$NEW" "$RUNNER_TEMP/sodium"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.look.outputs.new != ''
+        with:
+          name: update
+          path: |
+            android/gradle/libs.versions.toml
+            android/gradle/verification-metadata.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  propose:
+    needs: prepare
+    if: needs.prepare.outputs.new != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NEW: ${{ needs.prepare.outputs.new }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update
+          path: update
+
+      - name: Propose it
+        run: |
+          branch=sodium-$NEW
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" --silent
+          for f in libs.versions.toml verification-metadata.xml; do base64 -w0 "update/$f" > "$f.b64"; done
+          # shellcheck disable=SC2016 # The $ are GraphQL's and jq's.
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" --arg base "$GITHUB_SHA" --arg title "build(deps): libsodium $NEW" \
+            --rawfile toml libs.versions.toml.b64 --rawfile xml verification-metadata.xml.b64 '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: { input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $base,
+                message: { headline: $title },
+                fileChanges: { additions: [
+                  { path: "android/gradle/libs.versions.toml", contents: $toml },
+                  { path: "android/gradle/verification-metadata.xml", contents: $xml }
+                ] }
+              } }
+            }' > commit.json
+          gh api graphql --input commit.json --jq .data.createCommitOnBranch.commit.oid
+          {
+            echo "Built by https://github.com/$SOURCE/releases/tag/v$NEW from the source that the author of libsodium signed."
+            echo
+            echo "Changes: https://github.com/jedisct1/libsodium/releases/tag/${NEW%-*}-RELEASE"
+            echo
+            echo "Read them before merging: this library keeps the vault closed."
+          } > body.md
+          gh pr create --repo "$GITHUB_REPOSITORY" --base "$GITHUB_REF_NAME" --head "$branch" --title "build(deps): libsodium $NEW" --body-file body.md
+          # What a workflow pushes starts no other workflow, except when asked for.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"

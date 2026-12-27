@@ -1,0 +1,1 @@
+The encryption library is now the official libsodium, built in the open from the source its author signed. Your codes, your account and your server stay as they are. This is a test version.

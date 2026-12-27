@@ -26,6 +26,8 @@ on:
   pull_request:
   schedule:
     - cron: "23 5 * * 1"
+  # sodium-update.yml asks for it: a pull request opened by a workflow does not start this one.
+  workflow_dispatch:
 
 permissions:
   contents: read
