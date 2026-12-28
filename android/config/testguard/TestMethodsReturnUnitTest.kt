@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package com.qtekfun.ultimateotp.testguard
+package com.alforjadigital.ultimateotp.testguard
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

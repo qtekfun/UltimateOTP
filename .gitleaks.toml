@@ -20,6 +20,6 @@ paths = [
 
 [[allowlists]]
 description = "Public signing-certificate SHA-256 that F-Droid pins (not a secret)"
-paths = ['''^docs/fdroid/com\.qtekfun\.ultimateotp\.yml$''']
+paths = ['''^docs/fdroid/com\.alforjadigital\.ultimateotp\.yml$''']
 regexes = ['''^[0-9a-f]{64}$''']
 condition = "AND"

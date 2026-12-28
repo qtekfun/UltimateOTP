@@ -2,7 +2,7 @@
 
 The Android app's look: a dark-first, green-accented Material 3 Expressive theme, vector brand icons next to
 every account, and screens that adapt from the Pixel 9 Pro Fold's cover display to its inner display.
-The code is in `android/app/src/main/kotlin/com/qtekfun/ultimateotp/ui/`.
+The code is in `android/app/src/main/kotlin/com/alforjadigital/ultimateotp/ui/`.
 
 ![Codes](screenshots/phone-dark-codes.png)
 

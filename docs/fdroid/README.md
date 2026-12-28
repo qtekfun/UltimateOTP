@@ -5,9 +5,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # F-Droid
 
-`com.qtekfun.ultimateotp.yml` is a **draft** of the recipe for
-[fdroiddata](https://gitlab.com/fdroid/fdroiddata) (`metadata/com.qtekfun.ultimateotp.yml`). It is modelled on
-the owner's `com.qtekfun.ultimatedeck.yml` and on the drafts of UltimatePhone and UltimateKeys. It is not
+`com.alforjadigital.ultimateotp.yml` is a **draft** of the recipe for
+[fdroiddata](https://gitlab.com/fdroid/fdroiddata) (`metadata/com.alforjadigital.ultimateotp.yml`). It is modelled on
+the owner's `com.alforjadigital.ultimatedeck.yml` and on the drafts of UltimatePhone and UltimateKeys. It is not
 submitted, and two values are deliberate placeholders (`deadbeef...`):
 
 - `commit:` the full hash of the release tag to build (first submission: the 0.2.0 tag).
@@ -102,7 +102,7 @@ docs/reproducible-builds.md.
 
 | Check | Result |
 |---|---|
-| `fdroid lint com.qtekfun.ultimateotp` | no findings |
+| `fdroid lint com.alforjadigital.ultimateotp` | no findings |
 | `fdroid rewritemeta` | file unchanged (already in canonical form) |
 | `yamllint` with fdroiddata's `.yamllint` | no findings |
 | `fdroid checkupdates` (read-only, against GitHub) | cloned the repository, found the tags, parsed `android/app/build.gradle.kts` at the latest tag (`versionCode` 3); it reports "current version is newer" only because the draft is 0.1.3 |

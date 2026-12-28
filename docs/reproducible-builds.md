@@ -80,7 +80,7 @@ also what F-Droid's verification does.
 
 ## F-Droid's side
 
-The recipe (`docs/fdroid/com.qtekfun.ultimateotp.yml`) builds from `android/app` with `gradle: yes`.
+The recipe (`docs/fdroid/com.alforjadigital.ultimateotp.yml`) builds from `android/app` with `gradle: yes`.
 F-Droid's `gradlew-fdroid` downloads the Gradle version named in
 `android/gradle/wrapper/gradle-wrapper.properties` (9.8.1) and verifies it; the JDK is Debian's
 `openjdk-21-jdk-headless`, and the signing blocks of the Gradle files are removed, giving the unsigned

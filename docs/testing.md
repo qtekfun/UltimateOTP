@@ -72,7 +72,7 @@ Property tests use a fixed seed so a red build is reproducible. `UOTP_PBT_SEED=r
 examples in `.hypothesis/`).
 
 **Do not run the device suite on a phone you care about.** `connected*AndroidTest` installs the
-`smoke` build (package `com.qtekfun.ultimateotp.smoke`, a different package from the real app, so
+`smoke` build (package `com.alforjadigital.ultimateotp.smoke`, a different package from the real app, so
 it cannot replace or wipe it), runs, and uninstalls. It is meant for an emulator. To run it by
 hand: start a server on the host
 (`UOTP_SIGNUP=enabled UOTP_EMAIL_VERIFICATION=disabled UOTP_RATELIMIT_ENABLED=false uv run

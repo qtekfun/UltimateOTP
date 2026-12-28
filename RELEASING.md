@@ -64,8 +64,8 @@ The GHCR package `ultimateotp-server` is created private on its first push; make
 
 ## F-Droid
 
-The recipe lives in `docs/fdroid/com.qtekfun.ultimateotp.yml` (a draft; the file F-Droid uses is
-`metadata/com.qtekfun.ultimateotp.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata)). Details,
+The recipe lives in `docs/fdroid/com.alforjadigital.ultimateotp.yml` (a draft; the file F-Droid uses is
+`metadata/com.alforjadigital.ultimateotp.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata)). Details,
 the anti-feature analysis and the native libraries question are in [docs/fdroid/README.md](docs/fdroid/README.md).
 
 - F-Droid builds the tag from source with its own Gradle and no signing key, then compares the result with

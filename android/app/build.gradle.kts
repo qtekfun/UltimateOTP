@@ -11,10 +11,10 @@ plugins {
 val releaseKeystore: String? = providers.environmentVariable("UOTP_KEYSTORE_FILE").orNull
 
 android {
-    namespace = "com.qtekfun.ultimateotp"
+    namespace = "com.alforjadigital.ultimateotp"
 
     defaultConfig {
-        applicationId = "com.qtekfun.ultimateotp"
+        applicationId = "com.alforjadigital.ultimateotp"
         versionCode = 16
         versionName = "0.9.0-rc.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -198,9 +198,9 @@ val verifyMinifiedBuild =
             }
             val mustKeepName =
                 listOf(
-                    "com.qtekfun.ultimateotp.UotpApplication",
-                    "com.qtekfun.ultimateotp.MainActivity",
-                    "com.qtekfun.ultimateotp.core.vault.db.VaultDatabase_Impl",
+                    "com.alforjadigital.ultimateotp.UotpApplication",
+                    "com.alforjadigital.ultimateotp.MainActivity",
+                    "com.alforjadigital.ultimateotp.core.vault.db.VaultDatabase_Impl",
                     "com.sun.jna.Native",
                     "com.sun.jna.NativeLibrary",
                     "com.sun.jna.NativeLong",
@@ -210,13 +210,13 @@ val verifyMinifiedBuild =
                 )
             val mustSurvive =
                 listOf(
-                    "com.qtekfun.ultimateotp.core.crypto.PasswordKdf",
-                    "com.qtekfun.ultimateotp.core.crypto.KdfParams",
-                    "com.qtekfun.ultimateotp.core.sync.api.SignupRequest\$\$serializer",
-                    "com.qtekfun.ultimateotp.core.sync.api.SrpVerifyRequest\$\$serializer",
-                    "com.qtekfun.ultimateotp.core.sync.SyncEngine",
-                    "com.qtekfun.ultimateotp.core.vault.VaultRepository",
-                    "com.qtekfun.ultimateotp.sync.SyncController",
+                    "com.alforjadigital.ultimateotp.core.crypto.PasswordKdf",
+                    "com.alforjadigital.ultimateotp.core.crypto.KdfParams",
+                    "com.alforjadigital.ultimateotp.core.sync.api.SignupRequest\$\$serializer",
+                    "com.alforjadigital.ultimateotp.core.sync.api.SrpVerifyRequest\$\$serializer",
+                    "com.alforjadigital.ultimateotp.core.sync.SyncEngine",
+                    "com.alforjadigital.ultimateotp.core.vault.VaultRepository",
+                    "com.alforjadigital.ultimateotp.sync.SyncController",
                 )
             val problems =
                 mustKeepName.filter { renamedTo[it] != it }.map { "$it was ${renamedTo[it]?.let { n -> "renamed to $n" } ?: "removed"}" } +
