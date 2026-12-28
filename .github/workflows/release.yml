@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 45
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -86,7 +86,7 @@ jobs:
   # Only the Android SDK's own tools run here, next to the key.
   sign:
     needs: apk
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,7 +161,7 @@ jobs:
   image:
     # After the signed APK: a failed build or signature never leaves a pushed image tag behind.
     needs: [apk, sign]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 45
     permissions:
       contents: read
@@ -219,7 +219,7 @@ jobs:
   publish:
     needs: [apk, sign, image]
     if: needs.apk.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 10
     permissions:
       contents: write
