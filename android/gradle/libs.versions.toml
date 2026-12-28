@@ -112,7 +112,7 @@ kover-gradle-plugin = { group = "org.jetbrains.kotlinx", name = "kover-gradle-pl
 
 # Libraries that only others ask for, in versions with known vulnerabilities: the lowest version without them.
 # Read by gradle/patched.gradle.kts and by the `buildscript` blocks; drop a line once its owner asks for it or newer.
-patched-guava = { group = "com.google.guava", name = "guava", version = "33.7.2-jre" }
+patched-guava = { group = "com.google.guava", name = "guava", version = "33.8.0-jre" }
 patched-commons-lang3 = { group = "org.apache.commons", name = "commons-lang3", version = "3.18.0" }
 patched-httpclient = { group = "org.apache.httpcomponents", name = "httpclient", version = "4.5.14" }
 patched-jose4j = { group = "org.bitbucket.b_c", name = "jose4j", version = "0.9.6" }
