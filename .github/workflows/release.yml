@@ -253,3 +253,21 @@ jobs:
           if [[ "$PRERELEASE" == true ]]; then flag=--prerelease; else flag=--latest; fi
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --verify-tag \
             --title "UltimateOTP $VERSION" --notes-file notes.md "$flag"
+
+      # The public repository holds the installation files; only the version changes there.
+      - name: Point the installation repository to this version
+        env:
+          DEPLOY_KEY: ${{ secrets.SERVER_REPO_DEPLOY_KEY }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+          (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$work/key")
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$work/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $work/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$work/known_hosts"
+          git clone -q --depth 1 ssh://git@github.com/alforjadigital/ultimateotp-server "$work/repo"
+          cd "$work/repo"
+          sed -i "s/^UOTP_VERSION=.*/UOTP_VERSION=$VERSION/" .env.example
+          grep -qx "UOTP_VERSION=$VERSION" .env.example
+          git diff --quiet && exit 0
+          git -c user.name="UltimateOTP release" -c user.email="noreply@github.com" commit -qam "Version $VERSION"
+          git push -q origin HEAD:main
