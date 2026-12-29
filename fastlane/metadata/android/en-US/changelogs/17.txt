@@ -1,0 +1,1 @@
+New package name: Android sees a new app. It installs next to the old one and does not take its data.

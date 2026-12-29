@@ -80,7 +80,7 @@ it or spoof that address. It joins a small bridge shared only with Traefik.
 3. **Stack** `stacks/security/ultimateotp/`: copy `server/compose.yaml` as `compose.yml` and
    `server/deploy/traefik.override.yaml` as `compose.override.yml`; `.env`:
    ```sh
-   UOTP_VERSION=0.9.0-rc.3
+   UOTP_VERSION=0.9.0-rc.4
    UOTP_PUBLIC_HOST=otp.example.org
    # Traefik's pinned otp-proxy address and cloudflared's address on the traefik network.
    UOTP_TRUSTED_PROXIES=10.213.49.2/32,172.20.0.250/32
