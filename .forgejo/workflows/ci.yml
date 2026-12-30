@@ -54,6 +54,8 @@ jobs:
           uv run --frozen coverage report
 
   check:
+    # One heavy job at a time: two do not fit in the memory of the machine.
+    needs: server
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -155,7 +157,8 @@ jobs:
 
   # The Android sync engine against the real Python server: two processes, over HTTP.
   contract:
-    needs: server
+    # One heavy job at a time: two do not fit in the memory of the machine.
+    needs: apk-security
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
