@@ -25,7 +25,7 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
 
 - `versionName` is SemVer: `X.Y.Z`, or `X.Y.Z-rc.N` for a release candidate. Before 1.0.0 it is `0.x`.
 - `versionCode` is a plain integer that **goes up by exactly one with every tag, release candidates
-  included**, and is never reused or lowered (so far 1 to 5; 0.4.0 is 7, 0.5.0 is 8, 0.6.0 is 9, 0.7.0 is 10, 0.8.0 is 11, 0.8.1 is 12, 0.8.2 is 13, 0.9.0-rc.1 is 14, 0.9.0-rc.2 is 15, 0.9.0-rc.3 is 16). Both live in
+  included**, and is never reused or lowered (so far 1 to 5; 0.4.0 is 7, 0.5.0 is 8, 0.6.0 is 9, 0.7.0 is 10, 0.8.0 is 11, 0.8.1 is 12, 0.8.2 is 13, 0.9.0-rc.1 is 14, 0.9.0-rc.2 is 15, 0.9.0-rc.3 is 16, 0.9.0-rc.4 is 17). Both live in
   `android/app/build.gradle.kts`. F-Droid and Android compare only `versionCode`; the workflow compares
   the tag with `versionName`.
 - Never move or delete a pushed tag. If a release is wrong, fix it and tag the next version: F-Droid
@@ -52,7 +52,7 @@ Without the `UOTP_*` variables, `./gradlew assembleRelease` builds an unsigned A
    ```
 7. The Release workflow checks that the tag matches `versionName`, runs `./gradlew check assembleRelease`,
    signs the APK in a separate job (the only one with the key), checks that signing changed nothing else,
-   verifies the signature and version, pushes the server image `ghcr.io/qtekfun/ultimateotp-server:<version>`
+   verifies the signature and version, pushes the server image `ghcr.io/alforjadigital/ultimateotp-server:<version>`
    (amd64 + arm64) with its signed proof of origin, and publishes the GitHub Release with `UltimateOTP-<version>.apk` and its SHA-256.
    0.x versions and `-rc` tags are published as pre-releases.
 8. F-Droid notices the tag by itself (`UpdateCheckMode: Tags`) and, after its own build matches the
@@ -64,8 +64,8 @@ The GHCR package `ultimateotp-server` is created private on its first push; make
 
 ## F-Droid
 
-The recipe lives in `docs/fdroid/com.qtekfun.ultimateotp.yml` (a draft; the file F-Droid uses is
-`metadata/com.qtekfun.ultimateotp.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata)). Details,
+The recipe lives in `docs/fdroid/com.alforjadigital.ultimateotp.yml` (a draft; the file F-Droid uses is
+`metadata/com.alforjadigital.ultimateotp.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata)). Details,
 the anti-feature analysis and the native libraries question are in [docs/fdroid/README.md](docs/fdroid/README.md).
 
 - F-Droid builds the tag from source with its own Gradle and no signing key, then compares the result with

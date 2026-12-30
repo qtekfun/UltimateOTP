@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   server:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 15
     defaults:
       run:
@@ -72,7 +72,7 @@ jobs:
           uv run --frozen coverage report
 
   android:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 45
     defaults:
       run:
@@ -135,7 +135,7 @@ jobs:
   # After the build, over the very APK it produced: nothing is compiled twice.
   apk-security:
     needs: android
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -165,7 +165,7 @@ jobs:
           retention-days: 7
 
   server-security:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,7 +196,7 @@ jobs:
           retention-days: 7
 
   contract:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -229,8 +229,9 @@ jobs:
           retention-days: 7
 
   device:
+    if: ${{ vars.EMULATOR_TESTS == 'true' }} # the own runner has no room for an emulator
     name: device (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 60
     continue-on-error: ${{ matrix.experimental }}
     strategy:
@@ -330,7 +331,7 @@ jobs:
           retention-days: 7
 
   actionlint:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -345,7 +346,7 @@ jobs:
             -color
 
   gitleaks:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

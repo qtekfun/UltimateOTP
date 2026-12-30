@@ -1,0 +1,1 @@
+Nuevo nombre de paquete: Android la ve como una app nueva. Se instala junto a la anterior y no hereda sus datos.

@@ -14,6 +14,13 @@ has the version of the release since 0.9.0-rc.2, and the API contract (`contract
 
 ## [Unreleased]
 
+## [0.9.0-rc.4] - 2026-12-29
+
+Android `versionCode` 17. Tag `v0.9.0-rc.4`. The server and its API do not change.
+
+### Changed
+- New package name: `com.alforjadigital.ultimateotp`. Android sees a new app: it installs next to the old one and does not take its data.
+
 ## [0.9.0-rc.3] - 2026-12-27
 
 Android `versionCode` 16. Tag `v0.9.0-rc.3`. The server and its API do not change.

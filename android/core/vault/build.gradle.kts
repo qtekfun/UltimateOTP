@@ -12,7 +12,7 @@ plugins {
 }
 
 android {
-    namespace = "com.qtekfun.ultimateotp.core.vault"
+    namespace = "com.alforjadigital.ultimateotp.core.vault"
 }
 
 room3 {

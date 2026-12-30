@@ -17,7 +17,7 @@ cd "$(dirname "$0")/../../android" || exit 1
 
 server="${UOTP_SERVER:-http://10.0.2.2:8047}"
 suite="${UOTP_SUITE:-full}"
-pkg="com.qtekfun.ultimateotp.smoke"
+pkg="com.alforjadigital.ultimateotp.smoke"
 args=(--console=plain --stacktrace "-Pandroid.testInstrumentationRunnerArguments.server=${server}")
 failed=()
 warned=()

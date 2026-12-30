@@ -80,7 +80,7 @@ also what F-Droid's verification does.
 
 ## F-Droid's side
 
-The recipe (`docs/fdroid/com.qtekfun.ultimateotp.yml`) builds from `android/app` with `gradle: yes`.
+The recipe (`docs/fdroid/com.alforjadigital.ultimateotp.yml`) builds from `android/app` with `gradle: yes`.
 F-Droid's `gradlew-fdroid` downloads the Gradle version named in
 `android/gradle/wrapper/gradle-wrapper.properties` (9.8.1) and verifies it; the JDK is Debian's
 `openjdk-21-jdk-headless`, and the signing blocks of the Gradle files are removed, giving the unsigned
@@ -148,4 +148,4 @@ once its owner asks for a newer one.
 `server/uv.lock` pins the Python dependencies with hashes (`uv sync --locked` in the Dockerfile) and the
 base images are pinned by digest. The server image is not claimed reproducible; it is published with
 provenance and an SBOM by the release workflow, and since 0.9.0-rc.2 GitHub signs which workflow and commit it came from:
-`gh attestation verify oci://ghcr.io/qtekfun/ultimateotp-server:<version> --repo qtekfun/UltimateOTP`.
+`gh attestation verify oci://ghcr.io/alforjadigital/ultimateotp-server:<version> --repo qtekfun/UltimateOTP`.

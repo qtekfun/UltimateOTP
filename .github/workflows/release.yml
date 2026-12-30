@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 45
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -86,7 +86,7 @@ jobs:
   # Only the Android SDK's own tools run here, next to the key.
   sign:
     needs: apk
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,7 +161,7 @@ jobs:
   image:
     # After the signed APK: a failed build or signature never leaves a pushed image tag behind.
     needs: [apk, sign]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 45
     permissions:
       contents: read
@@ -184,8 +184,13 @@ jobs:
         # GHCR repository names must be lowercase.
         run: echo "image=ghcr.io/${OWNER,,}/ultimateotp-server" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Started by hand: buildx cannot create this container itself on our own runner.
+      - name: Start BuildKit
+        run: |
+          podman run -d --name buildkit --privileged --network host \
+            docker.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c --addr tcp://127.0.0.1:1234
+          docker buildx create --use --name own --driver remote tcp://127.0.0.1:1234
+          for _ in $(seq 30); do docker buildx inspect --bootstrap && exit 0; sleep 1; done; exit 1
 
       - if: needs.apk.outputs.publish == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -208,7 +213,8 @@ jobs:
 
       # Says, signed by GitHub, that this workflow built the image from this repository. It is kept
       # next to the image too, so that it can be checked before the image is deployed.
-      - if: needs.apk.outputs.publish == 'true'
+      # GitHub only offers it to public repositories in this plan.
+      - if: ${{ needs.apk.outputs.publish == 'true' && !github.event.repository.private }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ steps.name.outputs.image }}
@@ -219,7 +225,7 @@ jobs:
   publish:
     needs: [apk, sign, image]
     if: needs.apk.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 10
     permissions:
       contents: write
@@ -248,9 +254,25 @@ jobs:
           SHA-256: \`$(cut -d' ' -f1 "$apk.sha256")\`
 
           Server image: \`$IMAGE:$VERSION\` (\`$DIGEST\`)
-
-          Check where the image was built: \`gh attestation verify oci://$IMAGE:$VERSION --repo $GH_REPO\`
           EOF
           if [[ "$PRERELEASE" == true ]]; then flag=--prerelease; else flag=--latest; fi
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --verify-tag \
             --title "UltimateOTP $VERSION" --notes-file notes.md "$flag"
+
+      # The public repository holds the installation files; only the version changes there.
+      - name: Point the installation repository to this version
+        env:
+          DEPLOY_KEY: ${{ secrets.SERVER_REPO_DEPLOY_KEY }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+          (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$work/key")
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$work/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $work/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$work/known_hosts"
+          git clone -q --depth 1 ssh://git@github.com/alforjadigital/ultimateotp-server "$work/repo"
+          cd "$work/repo"
+          sed -i "s/^UOTP_VERSION=.*/UOTP_VERSION=$VERSION/" .env.example
+          grep -qx "UOTP_VERSION=$VERSION" .env.example
+          git diff --quiet && exit 0
+          git -c user.name="UltimateOTP release" -c user.email="noreply@github.com" commit -qam "Version $VERSION"
+          git push -q origin HEAD:main

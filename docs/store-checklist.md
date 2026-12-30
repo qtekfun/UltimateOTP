@@ -27,7 +27,7 @@ Tick the boxes in a release PR or in the first-submission merge request.
 - [ ] `fdroid lint` and `fdroid rewritemeta` leave the recipe unchanged, and the source and APK scanners
       report no problems (docs/fdroid/README.md, "Validation").
 - [ ] A reproducible build check passes for the tag (docs/reproducible-builds.md).
-- [ ] Fork fdroiddata, add `metadata/com.qtekfun.ultimateotp.yml`, run the CI of the merge request, open
+- [ ] Fork fdroiddata, add `metadata/com.alforjadigital.ultimateotp.yml`, run the CI of the merge request, open
       it. Do this from the owner's account; nothing in this repository does it.
 
 ## With every release

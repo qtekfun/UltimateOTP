@@ -21,7 +21,7 @@ plugins {
 
 apply(from = "../gradle/patched.gradle.kts")
 
-group = "com.qtekfun.ultimateotp.buildlogic"
+group = "com.alforjadigital.ultimateotp.buildlogic"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -67,7 +67,7 @@ tasks.test {
     useJUnitPlatform()
 }
 
-val conventions = "com.qtekfun.ultimateotp.buildlogic"
+val conventions = "com.alforjadigital.ultimateotp.buildlogic"
 
 gradlePlugin {
     plugins {

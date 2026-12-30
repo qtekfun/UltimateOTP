@@ -23,7 +23,7 @@ env:
 jobs:
   # Runs Gradle, so it cannot write anywhere.
   prepare:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 30
     outputs:
       new: ${{ steps.look.outputs.new }}
@@ -89,7 +89,7 @@ jobs:
   propose:
     needs: prepare
     if: needs.prepare.outputs.new != ''
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, alforja]
     timeout-minutes: 10
     permissions:
       contents: write
