@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: 2026 UltimateOTP contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Renovate changes versions, not android/gradle/verification-metadata.xml: that takes running Gradle with the new
+# versions, which its machine must not do. This workflow refreshes the checksums on the branch of Renovate.
+#
+# The new versions run (Gradle plugins, libraries, tests) in a job without secrets. Another job, which runs
+# nothing of the project, commits the checksum file and nothing else. It pushes with CHECKSUMS_TOKEN, a token
+# for this repository only: a push with the automatic token would not start the CI again.
+name: Checksums
+
+on:
+  pull_request:
+    paths:
+      - android/gradle/libs.versions.toml
+      - android/gradle/wrapper/**
+      - "**.gradle.kts"
+
+concurrency:
+  group: checksums-${{ github.ref }}
+  cancel-in-progress: true
+
+# The machine of the runners is small and shared: this wins over gradle.properties.
+env:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.jvmargs=-Xmx1792m -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false
+    -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+
+jobs:
+  refresh:
+    if: github.event.pull_request.user.login == 'renovate-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    outputs:
+      changed: ${{ steps.checksums.outputs.changed }}
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: https://github.com/gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      - name: Refresh the checksums
+        working-directory: android
+        run: >-
+          ./gradlew --write-verification-metadata sha256
+          --no-build-cache --rerun-tasks --no-configuration-cache
+          clean check assembleDebug assembleRelease assembleAndroidTest
+
+      - name: Were they out of date?
+        id: checksums
+        run: |
+          if git diff --quiet -- android/gradle/verification-metadata.xml; then
+            echo "Checksums already up to date."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.checksums.outputs.changed == 'true'
+        uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: verification-metadata
+          path: android/gradle/verification-metadata.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    needs: refresh
+    if: needs.refresh.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.CHECKSUMS_TOKEN }}
+
+      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: verification-metadata
+          path: android/gradle
+
+      - name: Commit the checksums
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Renovate changed the branch meanwhile: its own run refreshes it.
+          test "$(git rev-parse HEAD)" = "$EXPECTED" || { echo "The branch has moved"; exit 0; }
+          # As Renovate, whose branch this is: it leaves alone the branches where others commit.
+          git config user.name "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          git add android/gradle/verification-metadata.xml
+          git commit -m "build: refresh the dependency checksums"
+          git push

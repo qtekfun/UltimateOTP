@@ -13,8 +13,8 @@
 # Exit code: 0 clean, 1 findings, 2 not run.
 set -uo pipefail
 
-# zaproxy/zap-stable 2.17.1 (index digest). Bump the digest and the version together.
-ZAP=zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+# Renovate keeps it up to date, digest included.
+ZAP=zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
 out=$(realpath -m "${1:-build/security}")

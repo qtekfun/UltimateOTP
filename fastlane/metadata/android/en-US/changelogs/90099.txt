@@ -1,0 +1,1 @@
+First version published from our own server, without release candidates. It gathers all their changes: Clean duplicates, the app always asks to unlock, the official libsodium and the new package name.

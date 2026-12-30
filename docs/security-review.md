@@ -44,7 +44,7 @@ SRP-6a proof of the password. There is no hosted service and no telemetry.
 | 8 | Android storage and lock | `KeystoreSecretStore.kt`, `core:vault`, `AutoLock.kt`, `MainActivity.kt` | Keystore key parameters (AES-256-GCM, StrongBox when present, user authentication validity of 30 s, not invalidated by new biometrics), where plaintext can exist, `FLAG_SECURE`, backup exclusion, what the lock actually protects (see 7). |
 | 9 | Calls to libsodium | `LibSodium.kt`, `Sodium.kt`, `proguard-rules.pro` | Sizes checked before each call over JNA; `NativeLong` for `size_t`; memory zeroing; R8 keep rules. |
 | 10 | Server data handling and deployment | `server/`, `docs/deploy.md`, `server/Dockerfile`, `server/compose.yaml` | No plaintext or secrets in logs, hardening of the container, defaults of `UOTP_*` settings, enrollment scope, email and ntfy secrets handling. |
-| 11 | Build and release integrity | `.github/workflows/release.yml`, `android/gradle/verification-metadata.xml`, [reproducible-builds.md](reproducible-builds.md) | Dependency pinning, signing, what F-Droid and a user can verify. |
+| 11 | Build and release integrity | `.forgejo/workflows/release.yml`, `android/gradle/verification-metadata.xml`, [reproducible-builds.md](reproducible-builds.md) | Dependency pinning, signing, what F-Droid and a user can verify. |
 
 Out of scope: Android itself and the Keystore implementations of vendors, libsodium's own internals
 (already widely reviewed), the user's reverse proxy.

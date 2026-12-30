@@ -1,0 +1,203 @@
+# SPDX-FileCopyrightText: 2026 UltimateOTP contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  # A vulnerability can be published without a change here.
+  schedule:
+    - cron: "23 5 * * 1"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# The machine of the runners is small and shared: this wins over gradle.properties.
+env:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.jvmargs=-Xmx1792m -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false
+    -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: https://github.com/astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install the locked dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: |
+          uv run --frozen ruff check .
+          uv run --frozen ruff format --check .
+
+      - name: OpenAPI contract is valid
+        run: uv run --frozen openapi-spec-validator ../contracts/openapi.yaml
+
+      - name: Tests with coverage
+        run: |
+          uv run --frozen coverage run -m pytest
+          uv run --frozen coverage report
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: https://github.com/gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Lint the workflows and the scripts of the CI
+        run: |
+          tools/ci/install-tools.sh actionlint
+          # actionlint knows GitHub's syntax only: Forgejo takes the full address of an action.
+          actionlint -color -ignore 'specifying action "https://.+" in invalid format' .forgejo/workflows/*.yml
+
+      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      - name: Check and build
+        working-directory: android
+        run: ./gradlew check
+
+      - name: Upload reports
+        if: failure()
+        uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: reports
+          path: |
+            android/**/build/reports/tests
+            android/**/build/reports/kover
+            android/**/build/reports/lint-results-*.html
+          retention-days: 14
+
+      - name: Release APK, for the apk-security job
+        working-directory: android
+        run: ./gradlew assembleRelease
+
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: apk-to-scan
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/reports/licensee/androidRelease/artifacts.json
+          if-no-files-found: error
+          retention-days: 3
+
+  # After the build, over the very APK it made: nothing is compiled twice.
+  apk-security:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The jobs have no Docker of their own: MobSF runs next to this one.
+    services:
+      mobsf:
+        # The image of tools/security/scan-apk.sh.
+        image: opensecurity/mobile-security-framework-mobsf:v4.7.1@sha256:1b45341273da0e3e520a979903b5c75a5814d165e31e3093fe20540ae70dec96
+        env:
+          MOBSF_API_KEY: only-for-this-job
+          MOBSF_DISABLE_AUTHENTICATION: "1"
+        # Its own health check never passes here, and the job would wait for it.
+        options: --no-healthcheck
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: apk-to-scan
+          path: android/app/build
+
+      - name: gitleaks and osv-scanner
+        run: tools/ci/install-tools.sh gitleaks osv-scanner
+
+      - name: Known vulnerabilities in the libraries of the app and of the server
+        run: tools/security/scan-deps.sh
+
+      - name: Static analysis of the APK
+        if: ${{ !cancelled() }}
+        env:
+          MOBSF_URL: http://mobsf:8000
+          MOBSF_KEY: only-for-this-job
+        run: tools/security/scan-apk.sh android/app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: ${{ !cancelled() }}
+        with:
+          name: security-reports
+          path: |
+            build/security/*.json
+            build/security/deps-*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The Android sync engine against the real Python server: two processes, over HTTP.
+  contract:
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: https://github.com/astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      - name: Sync engine against the real server
+        working-directory: android
+        run: ./gradlew :core:sync:contractTest
+
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: failure()
+        with:
+          name: contract-reports
+          path: android/core/sync/build/reports/tests/contractTest
+          if-no-files-found: ignore
+          retention-days: 7
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Every commit of the branch.
+      - name: gitleaks
+        run: |
+          tools/ci/install-tools.sh gitleaks
+          gitleaks git --redact --verbose --no-banner .

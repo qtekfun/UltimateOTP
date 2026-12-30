@@ -1,0 +1,236 @@
+# SPDX-FileCopyrightText: 2026 UltimateOTP contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Release (see RELEASING.md).
+# - Tag vX.Y.Z (push): checks the tag against appVersion, runs the checks, builds the
+#   unsigned APK, signs and verifies it in a job of its own (the only one that sees the key: no Gradle,
+#   plugin or library runs there) and publishes a release of this repository with the APK and its SHA-256.
+#   Then it sends the source of the server to its public repository, where GitHub builds the image.
+# - Manual dispatch: a dry run that builds and checks everything and publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# The machine of the runners is small and shared: this wins over gradle.properties.
+env:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.jvmargs=-Xmx1792m -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false
+    -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version and mode
+        id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          version=$(sed -n 's/^appVersion=//p' android/gradle.properties)
+          test -n "$version" || { echo "::error::No appVersion in android/gradle.properties"; exit 1; }
+          if [[ "$EVENT" == push && "$REF_TYPE" == tag ]]; then
+            publish=true
+            test "v$version" = "$GITHUB_REF_NAME" \
+              || { echo "::error::Tag $GITHUB_REF_NAME does not match appVersion $version"; exit 1; }
+            grep -q "^## \[$version\]" CHANGELOG.md \
+              || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+          else
+            publish=false
+            echo "::notice::Dry run of $version: builds and checks everything, publishes nothing"
+          fi
+          { echo "version=$version"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {found=1; next} found && /^## \[/ {exit} found {print}' \
+            CHANGELOG.md > notes.md
+
+      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: https://github.com/gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      # Unsigned: the signing secrets are not in this job.
+      - name: Check and build the release APK
+        working-directory: android
+        run: ./gradlew check assembleRelease
+
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: unsigned-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only the Android SDK's own tools run here, next to the key.
+  sign:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/release
+            tools/ci
+
+      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: unsigned-apk
+          path: unsigned
+
+      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      # --alignment-preserved: apksigner otherwise moves the entries, and a rebuild would no longer
+      # match (checked in the next step).
+      - name: Sign the APK
+        env:
+          UOTP_KEYSTORE_BASE64: ${{ secrets.UOTP_KEYSTORE_BASE64 }}
+          UOTP_KEYSTORE_PASSWORD: ${{ secrets.UOTP_KEYSTORE_PASSWORD }}
+          UOTP_KEY_PASSWORD: ${{ secrets.UOTP_KEY_PASSWORD }}
+          PUBLISH: ${{ needs.apk.outputs.publish }}
+        run: |
+          if [[ -z "$UOTP_KEYSTORE_BASE64" ]]; then
+            if [[ "$PUBLISH" == true ]]; then
+              echo "::error::Missing signing secrets (UOTP_KEYSTORE_BASE64, see RELEASING.md)"; exit 1
+            fi
+            echo "::warning::Dry run without signing secrets: the APK is unsigned"; exit 0
+          fi
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          work=$(mktemp -d)
+          keystore="$work/release.jks"
+          trap 'rm -rf "$work"' EXIT
+          (umask 077 && base64 -d <<< "$UOTP_KEYSTORE_BASE64" > "$keystore")
+          apk=$(find unsigned -name app-release-unsigned.apk)
+          "$bt/apksigner" sign --alignment-preserved true \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false \
+            --ks "$keystore" --ks-key-alias release \
+            --ks-pass env:UOTP_KEYSTORE_PASSWORD --key-pass env:UOTP_KEY_PASSWORD \
+            --out signed.apk "$apk"
+
+      # The default `bash -e` has no pipefail: commands that must fail the step are not piped.
+      - name: Verify, name and hash the APK
+        env:
+          VERSION: ${{ needs.apk.outputs.version }}
+          PUBLISH: ${{ needs.apk.outputs.publish }}
+        run: |
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          unsigned=$(find unsigned -name app-release-unsigned.apk)
+          if [[ -f signed.apk ]]; then
+            src=signed.apk
+            python3 -I tools/release/same_contents.py "$unsigned" "$src"
+            certs=$("$bt/apksigner" verify --print-certs "$src")
+            { echo '```'; grep -v WARNING <<< "$certs" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$PUBLISH" != true ]]; then
+            src="$unsigned"
+          else
+            echo "::error::No signed release APK"; exit 1
+          fi
+          badging=$("$bt/aapt2" dump badging "$src")
+          head -n 1 <<< "$badging"
+          [[ "$badging" == *"versionName='$VERSION'"* ]] \
+            || { echo "::error::The APK is not version $VERSION"; exit 1; }
+          apk="UltimateOTP-$VERSION.apk"
+          cp "$src" "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          cat "$apk.sha256" >> "$GITHUB_STEP_SUMMARY"
+          cp "$(find unsigned -name notes.md)" notes.md
+
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: apk
+          path: |
+            UltimateOTP-*.apk*
+            notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [apk, sign]
+    if: needs.apk.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: apk
+
+      # A draft until both files are in it: nobody finds a release without its APK.
+      - name: Publish the release
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          apk="UltimateOTP-$VERSION.apk"
+          sha256sum -c "$apk.sha256"
+          # The backticks are Markdown for the notes, not a command.
+          # shellcheck disable=SC2016
+          printf '\nSHA-256: `%s`\n' "$(cut -d' ' -f1 "$apk.sha256")" >> notes.md
+          api() { curl -fsS --retry 3 -H "Authorization: token $TOKEN" "$@"; }
+          python3 - > release.json <<'PY'
+          import json, os, pathlib
+          print(json.dumps({
+              "tag_name": os.environ["GITHUB_REF_NAME"],
+              "name": "UltimateOTP " + os.environ["VERSION"],
+              "body": pathlib.Path("notes.md").read_text(),
+              "draft": True,
+          }))
+          PY
+          id=$(api -H 'Content-Type: application/json' -d @release.json "$API" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+          for file in "$apk" "$apk.sha256"; do
+            api -o /dev/null -F "attachment=@$file" "$API/$id/assets?name=$file"
+          done
+          api -o /dev/null -X PATCH -H 'Content-Type: application/json' -d '{"draft": false}' "$API/$id"
+
+  # The image of the server is built by GitHub, in the public repository of the server: it receives the
+  # source of this version and its tag. A dry run only shows what would change there.
+  server:
+    needs: [apk, publish]
+    if: ${{ !cancelled() && needs.apk.result == 'success' && (needs.publish.result == 'success' || needs.apk.outputs.publish != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Send the source of the server
+        env:
+          SERVER_REPO_DEPLOY_KEY: ${{ secrets.SERVER_REPO_DEPLOY_KEY }}
+          VERSION: ${{ needs.apk.outputs.version }}
+          PUBLISH: ${{ needs.apk.outputs.publish }}
+        run: tools/release/publish_server.sh "$VERSION" "$PUBLISH"

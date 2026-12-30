@@ -7,7 +7,7 @@ and never on a phone with a screen lock. The layers below exist to close that di
 last section says how far they get.
 
 Status of each layer is stated plainly: **verified** means it was run on the machine that wrote it;
-**unverified** means it is written and compiles, but runs only in GitHub Actions and has not been
+**unverified** means it is written and compiles, but needs an emulator or a phone and has not been
 seen to pass.
 
 ## The layers
@@ -22,17 +22,17 @@ seen to pass.
 | 6 | Robolectric Compose tests | `android/app/src/test/.../ui` | same | Screens and view models tapped through with real crypto against the fake server, at the cover (411 dp) and inner (791 dp) window sizes, across a recreate; the lapsed-authentication paths (`ExpiredAuthenticationTest`: prompt, cancel, success, key invalidated, at first run, unlock, sign-up and login) | Real window sizes, real Keystore, R8, a real Activity from the launcher |
 | 7 | R8 mapping check | `verifyMinifiedBuild` in `android/app/build.gradle.kts`, part of `check` | same, runs R8 once | Names reached by reflection (JNA, Room `_Impl`, activity, application) kept their names; serializers and engine classes were not removed | That the minified app *behaves*: only that those names exist |
 | 8 | Contract test | `RealServerContractTest` in `:core:sync` (tag `contract`) | `./gradlew :core:sync:contractTest`; CI `contract` | The Android sync engine against the real Python server over HTTP: sign-up, login on a second device with the password and the 24 words, pairing by QR code, live events, revocation, clock skew, lockout, CLI-minted token + recovery words | Production TLS/proxy, a real email relay |
-| 9 | Device suite | `android/app/src/androidTest` + `.github/scripts/device-tests.sh` | CI `device` (emulator, KVM) | The **minified release build** starts, signs up against a real server, logs in again from a fresh install, works offline; Argon2id at the maximum step on a real native library | See "Known gaps" |
+| 9 | Device suite | `android/app/src/androidTest` + `tools/device-tests.sh` | by hand, on an emulator: the CI has no room for one | The **minified release build** starts, signs up against a real server, logs in again from a fresh install, works offline; Argon2id at the maximum step on a real native library | See "Known gaps" |
 | 10 | Test guard | `android/config/testguard` | every module's unit tests | No `@Test` method returns a value (JUnit would skip it silently); no test is disabled without `KNOWN BUG` | Tests that pass for the wrong reason in other ways |
 | 11 | Coverage floors | Kover (`koverVerify`), coverage.py (`fail_under`) | `check`, CI `server` | Coverage cannot fall below today's | That covered lines are well asserted |
 
-CI (`.github/workflows/ci.yml`) runs on every push and pull request: `server`, `android`,
-`contract`, `device`, `actionlint`, `gitleaks`, all independent. Releases stay in `release.yml`,
-which still runs `./gradlew check assembleRelease` itself; a tag should only be pushed from a
-commit whose CI is green, because `release.yml` does not run layers 8 and 9.
+CI (`.forgejo/workflows/ci.yml`) runs on every pull request and on `master`: `server`, `check` (Android), `contract`
+and `secrets`. The release workflow still runs `./gradlew check` itself; tag only a commit whose CI is green, because
+it does not run layers 1 to 3 and 8.
 
 It also runs the security scans, and all of it once a week, because a vulnerability can be published without a change
-here. `apk-security` waits for `android` and scans the APK that job built; `server-security` starts a throwaway server.
+here. `apk-security` waits for `check` and scans the APK that job built. The two scans of the server need Docker: they
+run in the public repository of the server, before each image and every week.
 Each scan is a script that also runs locally (Docker):
 
 | Scan | Script | Fails on |
@@ -40,7 +40,7 @@ Each scan is a script that also runs locally (Docker):
 | Known vulnerabilities (OSV-Scanner) | `tools/security/scan-deps.sh` | Anything in the libraries of the APK or in `server/uv.lock`; build tools are reported only |
 | The release APK (MobSF, gitleaks) | `tools/security/scan-apk.sh <apk>` | "High" findings, dangerous permissions and credentials without a written reason in `mobsf-accepted.json` |
 | The server (OWASP ZAP) | `tools/security/scan-server.sh` | Any alert that `zap.conf` does not explain, and any unhandled exception |
-| The server image (Trivy) | in CI only, `server-security` | A high or critical vulnerability that already has a fix, Debian packages included |
+| The server image (Trivy) | `.github/workflows/image.yml` of [ultimateotp-server](https://github.com/alforjadigital/ultimateotp-server) | A high or critical vulnerability that already has a fix, Debian packages included |
 
 ZAP has no account: it covers what a stranger can send. Who can reach whose data is tested in `server/tests`, with the
 signatures of several accounts.
@@ -76,7 +76,7 @@ examples in `.hypothesis/`).
 it cannot replace or wipe it), runs, and uninstalls. It is meant for an emulator. To run it by
 hand: start a server on the host
 (`UOTP_SIGNUP=enabled UOTP_EMAIL_VERIFICATION=disabled UOTP_RATELIMIT_ENABLED=false uv run
-ultimateotp api`, after `migrate`), then `.github/scripts/device-tests.sh` with
+ultimateotp api`, after `migrate`), then `tools/device-tests.sh` with
 `UOTP_SERVER=http://10.0.2.2:8047`.
 
 ## Why the device suite is built the way it is
@@ -147,7 +147,7 @@ with 1.5x headroom.
   space on a phone; the experimental `x86 / API 30` CI entry runs the same Argon2id test on a
   32-bit emulator image, which is the closest proxy available without an ARM device.
   Status (2026-10-14): that job runs on the `google_apis` x86 API 30 image, because the `default` one
-  does not exist on the GitHub runners. It is **flaky and advisory**: it has both passed and failed
+  does not exist on the runners. It is **flaky and advisory**: it has both passed and failed
   (KB-6). It is the only evidence of the key derivation with a 4-byte `size_t`; real armeabi-v7a
   hardware is still untested.
 

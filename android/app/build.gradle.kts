@@ -7,33 +7,34 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-/** Release signing from the environment (CI secrets); without it the release APK is unsigned. */
-val releaseKeystore: String? = providers.environmentVariable("UOTP_KEYSTORE_FILE").orNull
+/**
+ * The app version lives in one place, `appVersion` in gradle.properties (SemVer). The version code
+ * is derived from it: (MAJOR*10000 + MINOR*100 + PATCH) * 100 + 99, as in the other apps.
+ */
+val appVersion = providers.gradleProperty("appVersion").get()
+
+fun versionCodeOf(version: String): Int {
+    val match =
+        Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(version)
+            ?: error("appVersion must be MAJOR.MINOR.PATCH: $version")
+    val (major, minor, patch) = match.destructured.toList().map { it.toInt() }
+    require(minor < 100 && patch < 100)
+    return (major * 10_000 + minor * 100 + patch) * 100 + 99
+}
 
 android {
     namespace = "com.alforjadigital.ultimateotp"
 
     defaultConfig {
         applicationId = "com.alforjadigital.ultimateotp"
-        versionCode = 17
-        versionName = "0.9.0-rc.4"
+        versionCode = versionCodeOf(appVersion)
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    signingConfigs {
-        if (releaseKeystore != null) {
-            create("release") {
-                storeFile = file(releaseKeystore)
-                storePassword = providers.environmentVariable("UOTP_KEYSTORE_PASSWORD").orNull
-                keyAlias = providers.environmentVariable("UOTP_KEY_ALIAS").orNull
-                keyPassword = providers.environmentVariable("UOTP_KEY_PASSWORD").orNull
-            }
-        }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release")
+            // Never signed by Gradle: the release workflow signs in a job of its own.
             // The git commit is not part of the APK: a build from a source tarball must match.
             vcsInfo.include = false
             isMinifyEnabled = true
