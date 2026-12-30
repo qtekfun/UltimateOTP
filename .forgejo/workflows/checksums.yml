@@ -23,7 +23,7 @@ concurrency:
 # The machine of the runners is small and shared: this wins over gradle.properties.
 env:
   GRADLE_OPTS: >-
-    -Dorg.gradle.jvmargs=-Xmx1792m -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false
+    -Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false
     -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
 
 jobs:
