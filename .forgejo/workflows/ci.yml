@@ -53,6 +53,14 @@ jobs:
           uv run --frozen coverage run -m pytest
           uv run --frozen coverage report
 
+      # The finished image is scanned where it is built, before it is published (docs/testing.md).
+      - name: Known vulnerabilities in the image the server starts from
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          tools/ci/install-tools.sh grype
+          tools/security/scan-image.sh
+
   check:
     # One heavy job at a time: two do not fit in the memory of the machine.
     needs: server

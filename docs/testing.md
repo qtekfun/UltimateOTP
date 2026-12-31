@@ -31,8 +31,8 @@ and `secrets`. The release workflow still runs `./gradlew check` itself; tag onl
 it does not run layers 1 to 3 and 8.
 
 It also runs the security scans, and all of it once a week, because a vulnerability can be published without a change
-here. `apk-security` waits for `check` and scans the APK that job built. The two scans of the server need Docker: they
-run in the public repository of the server, before each image and every week.
+here. `apk-security` waits for `check` and scans the APK that job built. The scans of the running server and of
+its finished image need Docker: they run in the public repository of the server, before each image and every week.
 Each scan is a script that also runs locally (Docker):
 
 | Scan | Script | Fails on |
@@ -40,7 +40,7 @@ Each scan is a script that also runs locally (Docker):
 | Known vulnerabilities (OSV-Scanner) | `tools/security/scan-deps.sh` | Anything in the libraries of the APK or in `server/uv.lock`; build tools are reported only |
 | The release APK (MobSF, gitleaks) | `tools/security/scan-apk.sh <apk>` | "High" findings, dangerous permissions and credentials without a written reason in `mobsf-accepted.json` |
 | The server (OWASP ZAP) | `tools/security/scan-server.sh` | Any alert that `zap.conf` does not explain, and any unhandled exception |
-| The server image (Trivy) | `.github/workflows/image.yml` of [ultimateotp-server](https://github.com/alforjadigital/ultimateotp-server) | A high or critical vulnerability that already has a fix, Debian packages included |
+| The server image (Trivy, Grype) | `tools/security/scan-image.sh <image>` | A vulnerability that already has a fix: high or critical for Trivy (Debian packages, libraries), critical for Grype (also the Python built from source, which Trivy does not see). Without an image, the `server` job of the CI looks only at the one `server/Dockerfile` starts from |
 
 ZAP has no account: it covers what a stranger can send. Who can reach whose data is tested in `server/tests`, with the
 signatures of several accounts.

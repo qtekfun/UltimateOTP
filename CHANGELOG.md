@@ -16,7 +16,11 @@ has the version of the release since 0.9.0-rc.2, and the API contract (`contract
 
 ## [0.9.1] - 2026-12-31
 
-Android `versionCode` 90199. The app and the server do not change.
+Android `versionCode` 90199. The app does not change.
+
+### Security
+- The server image has Python 3.13.18, which fixes CVE-2026-115557 (critical) and other vulnerabilities of 3.13.16.
+- The server image is also scanned with Grype before it is published. Trivy alone did not see the Python of the image.
 
 ### Changed
 - Every version also goes to internal testing in Google Play.

@@ -19,6 +19,8 @@ FILES=(
   server/pyproject.toml
   server/src
   server/uv.lock
+  tools/ci/install-tools.sh
+  tools/security/scan-image.sh
   tools/security/scan-server.sh
   tools/security/zap.conf
 )
