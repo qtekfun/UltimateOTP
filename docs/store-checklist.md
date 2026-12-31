@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Store checklist (F-Droid and our own releases)
 
-Distribution channels: F-Droid and our own releases only. Not Google Play, not IzzyOnDroid.
+Distribution channels: our own releases, F-Droid and Google Play. Not IzzyOnDroid.
 Tick the boxes in a release PR or in the first-submission merge request.
 
 ## Once, before the first F-Droid submission

@@ -5,7 +5,8 @@
 # - Tag vX.Y.Z (push): checks the tag against appVersion, runs the checks, builds the
 #   unsigned APK, signs and verifies it in a job of its own (the only one that sees the key: no Gradle,
 #   plugin or library runs there) and publishes a release of this repository with the APK and its SHA-256.
-#   Then it sends the source of the server to its public repository, where GitHub builds the image.
+#   Then it sends the same version to internal testing in Google Play (docs/google-play.md) and the source
+#   of the server to its public repository, where GitHub builds the image.
 # - Manual dispatch: a dry run that builds and checks everything and publishes nothing.
 name: Release
 
@@ -31,6 +32,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       publish: ${{ steps.v.outputs.publish }}
+      code: ${{ steps.code.outputs.code }}
     steps:
       - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,9 +76,16 @@ jobs:
         run: tools/ci/install-android-sdk.sh
 
       # Unsigned: the signing secrets are not in this job.
-      - name: Check and build the release APK
+      - name: Check and build the release APK and the bundle for Google Play
         working-directory: android
-        run: ./gradlew check assembleRelease
+        run: ./gradlew check assembleRelease bundleRelease
+
+      - name: Version code
+        id: code
+        run: |
+          code=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["elements"][0]["versionCode"])' \
+            < android/app/build/outputs/apk/release/output-metadata.json)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
         with:
@@ -84,6 +93,13 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/app-release-unsigned.apk
             notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: unsigned-bundle
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
 
@@ -215,6 +231,64 @@ jobs:
             api -o /dev/null -F "attachment=@$file" "$API/$id/assets?name=$file"
           done
           api -o /dev/null -X PATCH -H 'Content-Type: application/json' -d '{"draft": false}' "$API/$id"
+
+  play:
+    needs: [apk, sign, publish]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && (needs.publish.result == 'success' || needs.apk.outputs.publish != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/release
+            fastlane/metadata
+
+      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: unsigned-bundle
+          path: bundle
+
+      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Sign the bundle with the upload key
+        id: bundle
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+        run: |
+          if [[ -z "$PLAY_UPLOAD_KEYSTORE_BASE64" ]]; then
+            echo "::warning::No upload key (PLAY_UPLOAD_KEYSTORE_BASE64): nothing goes to Google Play"; exit 0
+          fi
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          (umask 077 && base64 -d <<< "$PLAY_UPLOAD_KEYSTORE_BASE64" > "$work/upload.jks")
+          file=$(find bundle -name '*.aab')
+          jarsigner -keystore "$work/upload.jks" -storepass:env PLAY_UPLOAD_PASSWORD "$file" upload > /dev/null
+          # An unsigned bundle is refused only after the whole upload: find out here.
+          result=$(jarsigner -verify "$file")
+          [[ "$result" == *"jar verified"* ]] || { echo "::error::The bundle is not signed"; exit 1; }
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - name: Send it to internal testing
+        if: steps.bundle.outputs.file != ''
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          FILE: ${{ steps.bundle.outputs.file }}
+          CODE: ${{ needs.apk.outputs.code }}
+          PUBLISH: ${{ needs.apk.outputs.publish }}
+        run: |
+          if [[ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "::warning::No service account (PLAY_SERVICE_ACCOUNT_JSON): nothing goes to Google Play"
+          elif [[ "$PUBLISH" == true ]]; then
+            python3 tools/release/play_upload.py "$FILE" "$CODE"
+          else
+            python3 tools/release/play_upload.py --check
+          fi
 
   # The image of the server is built by GitHub, in the public repository of the server: it receives the
   # source of this version and its tag. A dry run only shows what would change there.

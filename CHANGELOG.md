@@ -14,6 +14,13 @@ has the version of the release since 0.9.0-rc.2, and the API contract (`contract
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-31
+
+Android `versionCode` 90199. The app and the server do not change.
+
+### Changed
+- Every version also goes to internal testing in Google Play.
+
 ## [0.9.0] - 2026-12-30
 
 Android `versionCode` 90099. It gathers everything of the release candidates of 0.9.0. The server and its API do not change.
