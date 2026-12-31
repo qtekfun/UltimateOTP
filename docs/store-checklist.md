@@ -3,9 +3,9 @@ SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
-# Store checklist (F-Droid and GitHub Releases)
+# Store checklist (F-Droid and our own releases)
 
-Distribution channels: F-Droid and GitHub Releases only. Not Google Play, not IzzyOnDroid.
+Distribution channels: F-Droid and our own releases only. Not Google Play, not IzzyOnDroid.
 Tick the boxes in a release PR or in the first-submission merge request.
 
 ## Once, before the first F-Droid submission
@@ -21,7 +21,6 @@ Tick the boxes in a release PR or in the first-submission merge request.
       data only (no real issuers or secrets), on the final UI.
 - [ ] README, `SECURITY.md` and the status wording ("early development, not audited") are consistent with
       `full_description.txt`.
-- [ ] Private vulnerability reporting is enabled on the GitHub repository (Settings, Code security).
 - [ ] The repository is public, has the GPL-3.0-or-later `LICENSE`, and every dependency is free software
       (the `licensee` Gradle plugin runs in `./gradlew check`).
 - [ ] `fdroid lint` and `fdroid rewritemeta` leave the recipe unchanged, and the source and APK scanners
@@ -45,7 +44,7 @@ Tick the boxes in a release PR or in the first-submission merge request.
 - [ ] No new permission, tracker, network endpoint or non-free dependency was added without being
       mentioned in the description and in `docs/fdroid/README.md`.
 - [ ] Tag `v<versionName>` pushed; the Release workflow is green; the APK and its `.sha256` are on the
-      GitHub Release.
+      release.
 - [ ] After the F-Droid bot's merge request or build: the F-Droid build is verified reproducible (the
       app's page shows the project's signature, not F-Droid's).
 

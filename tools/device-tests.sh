@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The instrumented suite, run by the emulator step of .github/workflows/ci.yml (and by hand against
-# an emulator with a real server on the host: see docs/testing.md). Never run it against a phone
+# The instrumented suite, run by hand (the CI has no emulator) against
+# an emulator with a real server on the host (docs/testing.md). Never run it against a phone
 # with data: Gradle installs the app, runs the tests and uninstalls it again.
 #
 # Blocking journeys fail the job. Non-blocking ones (known bug, or brittle system UI) are
@@ -13,7 +13,7 @@
 #   UOTP_SERVER   the server as the emulator sees it (default http://10.0.2.2:8047)
 #   UOTP_SUITE    "full" (default) or "kdf" (only the Argon2id test, for the 32-bit image)
 set -u
-cd "$(dirname "$0")/../../android" || exit 1
+cd "$(dirname "$0")/../android" || exit 1
 
 server="${UOTP_SERVER:-http://10.0.2.2:8047}"
 suite="${UOTP_SUITE:-full}"

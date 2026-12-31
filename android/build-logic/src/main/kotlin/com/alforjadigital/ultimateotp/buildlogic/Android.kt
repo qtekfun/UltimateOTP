@@ -71,6 +71,12 @@ internal fun Project.configureAndroid(android: CommonExtension) {
     // Robolectric's FileDescriptor interceptor reflects into java.io, closed by default since JDK 17,
     // and SDK 36 shared memory reaches jdk.internal.access.
     tasks.withType<Test>().configureEach {
+        // Robolectric downloads Android by itself: from the same mirror as settings.gradle.kts.
+        systemProperty("robolectric.dependency.repo.id", "maven-central-mirror")
+        systemProperty(
+            "robolectric.dependency.repo.url",
+            "https://maven-central.storage-download.googleapis.com/maven2",
+        )
         jvmArgs(
             "--add-opens=java.base/java.io=ALL-UNNAMED",
             "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",

@@ -13,8 +13,8 @@
 # and an end date: tools/security/osv-scanner.toml. Exit code: 0 clean, 1 findings, 2 not run.
 set -uo pipefail
 
-# google/osv-scanner v2.8.1 (index digest). Bump the digest and the version together.
-OSV=ghcr.io/google/osv-scanner@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612
+# Renovate keeps it up to date, digest included.
+OSV=ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
 out=$(realpath -m "${1:-build/security}")
@@ -33,14 +33,21 @@ for a in found:
 print("empty=")
 PY
 
-osv() { docker run --rm -v "$PWD:/src:ro" -v "$out:/out:ro" "$OSV" scan source --config /src/tools/security/osv-scanner.toml "$@"; }
+# In the CI the scanner is installed (tools/ci/install-tools.sh); elsewhere, its image.
+if command -v osv-scanner >/dev/null; then
+  src=$PWD reports=$out
+  osv() { osv-scanner scan source --config tools/security/osv-scanner.toml "$@"; }
+else
+  src=/src reports=/out
+  osv() { docker run --rm -v "$PWD:/src:ro" -v "$out:/out:ro" "$OSV" scan source --config /src/tools/security/osv-scanner.toml "$@"; }
+fi
 
 echo "== What ships: the APK's libraries and the server"
-osv --lockfile /out/apk/gradle.lockfile --lockfile /src/server/uv.lock | tee "$out/deps-shipped.txt"
+osv --lockfile "$reports/apk/gradle.lockfile" --lockfile "$src/server/uv.lock" | tee "$out/deps-shipped.txt"
 shipped=${PIPESTATUS[0]}
 
 echo "== Build tools (report only)"
-osv --lockfile /src/android/gradle/verification-metadata.xml --format markdown >"$out/deps-build.md"
+osv --lockfile "$src/android/gradle/verification-metadata.xml" --format markdown >"$out/deps-build.md"
 build=$?
 echo "report: deps-build.md"
 

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 UltimateOTP contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Installs the named checkers in /usr/local/bin, for a CI job: gitleaks, osv-scanner, actionlint.
+# Renovate keeps the versions and their checksums up to date.
+set -euo pipefail
+
+GITLEAKS_VERSION=v8.30.1 # renovate: gitleaks/gitleaks
+GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+OSV_SCANNER_VERSION=v2.8.1 # renovate: google/osv-scanner
+OSV_SCANNER_SHA256=57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+ACTIONLINT_VERSION=v1.7.12 # renovate: rhysd/actionlint
+ACTIONLINT_SHA256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+
+fetch() { # url sha256 file
+  curl -fsSL --retry 5 --retry-all-errors -o "$3" "$1"
+  echo "$2  $3" | sha256sum -c -
+}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for tool in "$@"; do
+  case "$tool" in
+    gitleaks)
+      fetch "https://github.com/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" \
+        "$GITLEAKS_SHA256" "$work/gitleaks.tgz"
+      tar -xzf "$work/gitleaks.tgz" -C /usr/local/bin gitleaks ;;
+    osv-scanner)
+      fetch "https://github.com/google/osv-scanner/releases/download/$OSV_SCANNER_VERSION/osv-scanner_linux_amd64" \
+        "$OSV_SCANNER_SHA256" "$work/osv-scanner"
+      install -m 755 "$work/osv-scanner" /usr/local/bin/osv-scanner ;;
+    actionlint)
+      fetch "https://github.com/rhysd/actionlint/releases/download/$ACTIONLINT_VERSION/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" \
+        "$ACTIONLINT_SHA256" "$work/actionlint.tgz"
+      tar -xzf "$work/actionlint.tgz" -C /usr/local/bin actionlint ;;
+    *) echo "unknown tool: $tool" >&2; exit 2 ;;
+  esac
+done
