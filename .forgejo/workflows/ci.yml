@@ -53,6 +53,14 @@ jobs:
           uv run --frozen coverage run -m pytest
           uv run --frozen coverage report
 
+      # The finished image is scanned where it is built, before it is published (docs/testing.md).
+      - name: Known vulnerabilities in the image the server starts from
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          tools/ci/install-tools.sh grype
+          tools/security/scan-image.sh
+
   check:
     # One heavy job at a time: two do not fit in the memory of the machine.
     needs: server
@@ -70,6 +78,9 @@ jobs:
           tools/ci/install-tools.sh actionlint
           # actionlint knows GitHub's syntax only: Forgejo takes the full address of an action.
           actionlint -color -ignore 'specifying action "https://.+" in invalid format' .forgejo/workflows/*.yml
+
+      - name: Test the upload to Google Play
+        run: python3 -m unittest discover -s tools/release
 
       - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
