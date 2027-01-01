@@ -67,7 +67,7 @@ class LostPromptTest {
         rule.runOnUiThread { screen.registry.currentState = state }
         rule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides screen) {
-                AuthHost(gate) { onSuccess, _ ->
+                AuthHost(gate) { _, onSuccess, _ ->
                     asked += {
                         open = true
                         onSuccess()

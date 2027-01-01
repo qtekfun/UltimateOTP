@@ -33,6 +33,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alforjadigital.ultimateotp.R
+import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.core.sync.account.AccountAction
 import com.alforjadigital.ultimateotp.core.sync.account.AccountActionResult
 import com.alforjadigital.ultimateotp.core.sync.account.AccountActionState
@@ -65,6 +66,7 @@ class AccountViewModel
         @ApplicationContext private val context: Context,
         management: AccountManagement,
         private val vault: VaultRepository,
+        private val gate: AuthGate,
     ) : ViewModel() {
         private val actions = AccountActions(management)
         val state: StateFlow<AccountActionState> = actions.state
@@ -80,7 +82,7 @@ class AccountViewModel
 
         fun sendCode() = viewModelScope.launch { actions.requestEmailCode() }
 
-        fun delete(proof: ReauthProof) = viewModelScope.launch { actions.deleteAccount(proof) }
+        fun delete(proof: ReauthProof) = viewModelScope.launch { gate.delete(vault.asksToUnlock) { actions.deleteAccount(proof) } }
 
         fun changeEmail(
             newEmail: String,

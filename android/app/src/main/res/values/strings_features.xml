@@ -32,6 +32,11 @@
 
     <!-- Trash -->
     <string name="trash_empty">The trash is empty. Deleted entries stay here for 30 days.</string>
+    <string name="trash_help">Accounts stay here for 30 days and are then removed for good.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">Removed for good in %1$d day</item>
+        <item quantity="other">Removed for good in %1$d days</item>
+    </plurals>
     <string name="trash_restore">Restore</string>
     <string name="trash_delete_forever">Delete forever</string>
     <string name="trash_empty_all">Empty trash</string>

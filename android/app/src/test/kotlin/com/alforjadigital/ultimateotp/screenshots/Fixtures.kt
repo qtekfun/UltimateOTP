@@ -60,6 +60,24 @@ object Fixtures {
             item(10, "Hetzner", "alice"),
         )
 
+    /** More accounts, with logos in colour, for the compact cards. */
+    val many: List<VaultItem> =
+        items +
+            listOf(
+                "Slack",
+                "Amazon",
+                "LinkedIn",
+                "Adobe",
+                "PayPal",
+                "Kraken",
+                "Booking.com",
+                "Yahoo",
+                "Heroku",
+                "Fastmail",
+                "Microsoft",
+                "IONOS",
+            ).mapIndexed { n, issuer -> item(n + 20, issuer, "alice@example.org") }
+
     val devices: List<DeviceView> =
         listOf(
             DeviceView("d1", "Pixel 9 Pro Fold", trusted = true, revoked = false, isThisDevice = true),

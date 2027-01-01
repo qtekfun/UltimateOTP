@@ -1,0 +1,4 @@
+- Más de 5.000 logotipos, muchos a color.
+- Tarjetas compactas, en lista y en cuadrícula.
+- Los ajustes muestran la versión de la app y la del servidor.
+- Cada borrado pide la huella o el bloqueo de pantalla.

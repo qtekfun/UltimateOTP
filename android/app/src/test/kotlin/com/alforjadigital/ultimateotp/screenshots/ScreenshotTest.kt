@@ -32,6 +32,7 @@ import com.alforjadigital.ultimateotp.ui.edit.EditContent
 import com.alforjadigital.ultimateotp.ui.edit.IconPickerContent
 import com.alforjadigital.ultimateotp.ui.lock.LockContent
 import com.alforjadigital.ultimateotp.ui.lock.WelcomeContent
+import com.alforjadigital.ultimateotp.ui.settings.ServerRelease
 import com.alforjadigital.ultimateotp.ui.settings.SettingsActions
 import com.alforjadigital.ultimateotp.ui.settings.SettingsContent
 import com.alforjadigital.ultimateotp.ui.sync.LoginContent
@@ -135,6 +136,15 @@ class ScreenshotTest(
     @Test fun codesTagFilter() = shot("codes-tag-work", codes(ui = CodesUi(tag = "Work", sync = SyncIndicator.OFFLINE)))
 
     @Test fun codesGrid() = shot("codes-grid", codes(ui = CodesUi(grid = true, sync = SyncIndicator.SYNCING)))
+
+    @Test fun codesCompact() =
+        shot(
+            "codes-compact",
+            codes(items = Fixtures.many, ui = CodesUi(compact = true, sync = SyncIndicator.SYNCED)),
+        )
+
+    @Test fun codesCompactGrid() =
+        shot("codes-compact-grid", codes(items = Fixtures.many, ui = CodesUi(compact = true, grid = true, sync = SyncIndicator.SYNCED)))
 
     @Test fun codesCopied() =
         shot(
@@ -247,7 +257,8 @@ class ScreenshotTest(
                 sync = SyncIndicator.SYNCED,
                 server = "https://otp.example.org",
                 statusText = null,
-                version = "0.2.0",
+                version = "0.10.0",
+                serverRelease = ServerRelease.Known("0.10.0"),
                 language = "",
                 actions = SettingsActions(),
             )
@@ -288,7 +299,14 @@ class ScreenshotTest(
     @Test fun trash() =
         shot("trash") {
             TrashContent(
-                items = Fixtures.items.take(2).map { it.copy(trashed = true) },
+                items =
+                    Fixtures.items.take(2).mapIndexed { n, item ->
+                        item.copy(
+                            trashed = true,
+                            trashChanged =
+                                Fixtures.NOW - n * 29 * 86_400_000L,
+                        )
+                    },
                 server = null,
                 onBack = {},
                 onRestore = {},
@@ -296,6 +314,7 @@ class ScreenshotTest(
                 onEmpty = {},
                 onLoadServer = {},
                 onRestoreFromServer = {},
+                now = Fixtures.NOW,
             )
         }
 

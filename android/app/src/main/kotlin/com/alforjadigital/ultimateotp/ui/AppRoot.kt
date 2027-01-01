@@ -25,6 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.auth.AuthHost
+import com.alforjadigital.ultimateotp.auth.AuthReason
 import com.alforjadigital.ultimateotp.auth.GateResult
 import com.alforjadigital.ultimateotp.core.vault.VaultRepository
 import com.alforjadigital.ultimateotp.core.vault.VaultState
@@ -106,7 +107,7 @@ class RootViewModel
         }
     }
 
-typealias Authenticate = (onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit
+typealias Authenticate = (reason: AuthReason, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit
 
 @Composable
 fun AppRoot(

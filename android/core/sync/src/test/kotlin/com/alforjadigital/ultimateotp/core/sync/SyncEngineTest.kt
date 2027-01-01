@@ -351,6 +351,17 @@ class SyncEngineTest {
             assertEquals("1.2.0", api.serverInfo().apiVersion)
         }
 
+    @Test
+    fun `the server says its release, or nothing when it is too old to know the question`(): Unit =
+        runBlocking {
+            val a = bootstrapped()
+            assertEquals("0.10.0", a.engine.serverVersion())
+            server.failNext("/otp/v1/version", 404, "not_found")
+            assertEquals(null, a.engine.serverVersion())
+            server.failNext("/otp/v1/version", 503, "unavailable")
+            assertThrows<ApiException> { runBlocking { a.engine.serverVersion() } }
+        }
+
     private fun pairTrusted(): Pair<Device, Device> =
         runBlocking {
             val a = bootstrapped()

@@ -5,6 +5,8 @@ package com.alforjadigital.ultimateotp.features
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alforjadigital.ultimateotp.auth.AuthGate
+import com.alforjadigital.ultimateotp.auth.GateResult
 import com.alforjadigital.ultimateotp.core.sync.model.VaultItem
 import com.alforjadigital.ultimateotp.core.vault.VaultRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,6 +27,7 @@ class EntryOrderViewModel
     @Inject
     constructor(
         private val vault: VaultRepository,
+        private val gate: AuthGate,
     ) : ViewModel() {
         val entries: StateFlow<List<VaultItem>> =
             vault.items.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
@@ -39,9 +42,14 @@ class EntryOrderViewModel
             viewModelScope.launch { vault.move(from, to) }
         }
 
-        /** Moves an entry to the trash; show "Undo" and call [undoDelete] with the same id. */
-        fun delete(id: UUID) {
-            viewModelScope.launch { vault.trash(id) }
+        /** Moves an entry to the trash and calls [done]; show "Undo" then and call [undoDelete] with the same id. */
+        fun delete(
+            id: UUID,
+            done: () -> Unit,
+        ) {
+            viewModelScope.launch {
+                if (gate.delete(vault.asksToUnlock) { vault.trash(id) } is GateResult.Done) done()
+            }
         }
 
         fun undoDelete(id: UUID) {

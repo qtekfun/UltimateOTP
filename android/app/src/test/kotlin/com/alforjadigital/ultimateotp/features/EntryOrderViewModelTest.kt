@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.core.otp.OtpAuthUri
 import com.alforjadigital.ultimateotp.core.vault.VaultRepository
 import com.alforjadigital.ultimateotp.core.vault.db.VaultDatabase
@@ -62,10 +63,11 @@ class EntryOrderViewModelTest {
         runBlocking {
             vault.create()
             val ids = (0..3).map { vault.add(OtpAuthUri.parse("otpauth://totp/S$it:u?secret=${secret(it)}&issuer=S$it")).id }
-            val model = EntryOrderViewModel(vault)
+            val model = EntryOrderViewModel(vault, AuthGate())
             val job = model.entries.onEach { }.launchIn(kotlinx.coroutines.CoroutineScope(Dispatchers.Main))
             assertEquals(ids, model.entries.first { it.size == 4 }.map { it.id })
 
+            var deleted = 0
             now += 10
             model.move(0, 2)
             assertEquals(listOf(ids[1], ids[2], ids[0], ids[3]), waitFor { it.size == 4 && it[0].id == ids[1] })
@@ -76,8 +78,9 @@ class EntryOrderViewModelTest {
             model.move(1, 1)
             assertEquals(listOf(ids[1], ids[2], ids[0], ids[3]), vault.items.first().map { it.id })
 
-            model.delete(ids[0])
+            model.delete(ids[0]) { deleted++ }
             assertEquals(listOf(ids[1], ids[2], ids[3]), waitFor { it.size == 3 })
+            assertEquals(1, deleted)
             model.undoDelete(ids[0])
             assertTrue(ids[0] in waitFor { it.size == 4 })
             job.cancel()
