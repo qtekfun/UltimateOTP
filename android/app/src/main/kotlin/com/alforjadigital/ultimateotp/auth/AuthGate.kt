@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** What the person is asked to authenticate for; the prompt says it. */
+enum class AuthReason { UNLOCK, DELETE }
+
 /** What an operation run through [AuthGate.run] came to. */
 sealed interface GateResult<out T> {
     data class Done<T>(
@@ -67,6 +70,7 @@ class AuthGate
         /** An authentication request; the root answers with [succeed] or [fail]. Only the first answer counts. */
         class Prompt internal constructor(
             val id: Long,
+            val reason: AuthReason,
             private val answer: CompletableDeferred<String?>,
         ) {
             fun succeed() {
@@ -77,7 +81,7 @@ class AuthGate
                 answer.complete(message)
             }
 
-            internal fun again(id: Long) = Prompt(id, answer)
+            internal fun again(id: Long) = Prompt(id, reason, answer)
         }
 
         private val _prompt = MutableStateFlow<Prompt?>(null)
@@ -130,6 +134,21 @@ class AuthGate
             }
 
         /**
+         * Deletes with [block], always after a prompt of its own: an authentication of a moment ago does not
+         * count. [ask] is false only on a phone with no screen lock, where there is nothing to ask for.
+         */
+        suspend fun <T> delete(
+            ask: Boolean,
+            block: suspend () -> T,
+        ): GateResult<T> =
+            if (ask && !authenticate(seen = null, AuthReason.DELETE)) {
+                _notice.value = Notice.Cancelled
+                GateResult.Declined
+            } else {
+                attempt(block)
+            }
+
+        /**
          * [run], for operations with no error mapping of their own (add, edit, import, ...): any
          * other exception is reported as a [Notice.Failed] instead of ending the process.
          */
@@ -169,13 +188,16 @@ class AuthGate
 
         /**
          * One prompt at a time. A caller that waited for the lock while another one authenticated
-         * does not ask again: it just retries.
+         * does not ask again: it just retries. Without [seen] it always asks.
          */
-        private suspend fun authenticate(seen: Int): Boolean =
+        private suspend fun authenticate(
+            seen: Int?,
+            reason: AuthReason = AuthReason.UNLOCK,
+        ): Boolean =
             promptLock.withLock {
-                if (authentications != seen) return@withLock true
+                if (seen != null && authentications != seen) return@withLock true
                 val answer = CompletableDeferred<String?>()
-                _prompt.value = Prompt(lastId.incrementAndGet(), answer)
+                _prompt.value = Prompt(lastId.incrementAndGet(), reason, answer)
                 try {
                     val error = answer.await()
                     if (error == null) authentications++

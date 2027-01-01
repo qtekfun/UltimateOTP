@@ -41,6 +41,8 @@ data class Settings(
     val dynamicColor: Boolean = false,
     /** Codes as a grid of compact cards instead of a list. */
     val gridLayout: Boolean = false,
+    /** Smaller cards, in the list and in the grid: more accounts at once. */
+    val compactCards: Boolean = false,
     /** Codes are shown as dots until the account is tapped. Off by default: codes are visible when unlocked. */
     val hideCodes: Boolean = false,
     /** How the codes are ordered on this device. */
@@ -62,6 +64,7 @@ class AppSettings
         private val amoled = booleanPreferencesKey("amoled")
         private val dynamic = booleanPreferencesKey("dynamic_color")
         private val grid = booleanPreferencesKey("grid_layout")
+        private val compact = booleanPreferencesKey("compact_cards")
         private val hide = booleanPreferencesKey("hide_codes")
         private val sort = stringPreferencesKey("sort_mode")
 
@@ -80,6 +83,7 @@ class AppSettings
                 amoled = this[amoled] ?: false,
                 dynamicColor = this[dynamic] ?: false,
                 gridLayout = this[grid] ?: false,
+                compactCards = this[compact] ?: false,
                 hideCodes = this[hide] ?: false,
                 sortMode = SortMode.entries.firstOrNull { it.name == this[sort] } ?: SortMode.ALPHABETICAL,
             )
@@ -96,6 +100,7 @@ class AppSettings
                 prefs[amoled] = next.amoled
                 prefs[dynamic] = next.dynamicColor
                 prefs[grid] = next.gridLayout
+                prefs[compact] = next.compactCards
                 prefs[hide] = next.hideCodes
                 prefs[sort] = next.sortMode.name
             }

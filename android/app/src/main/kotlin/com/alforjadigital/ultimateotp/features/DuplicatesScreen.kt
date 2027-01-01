@@ -29,6 +29,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alforjadigital.ultimateotp.R
+import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.core.sync.model.DuplicateGroup
 import com.alforjadigital.ultimateotp.core.sync.model.Duplicates
 import com.alforjadigital.ultimateotp.core.sync.model.VaultItem
@@ -52,18 +53,21 @@ class DuplicatesViewModel
     @Inject
     constructor(
         private val vault: VaultRepository,
+        private val gate: AuthGate,
     ) : ViewModel() {
         /** Null until the entries are read. */
         val groups: StateFlow<List<DuplicateGroup>?> =
             vault.items.map { Duplicates.find(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
 
-        fun cleanIdentical() = viewModelScope.launch { vault.trashIdenticalCopies() }
+        fun cleanIdentical() = viewModelScope.launch { gate.delete(vault.asksToUnlock) { vault.trashIdenticalCopies() } }
 
         /** If an entry changed meanwhile nothing is done, and the list already shows the change. */
         fun keep(
             group: DuplicateGroup,
             kept: VaultItem,
-        ) = viewModelScope.launch { vault.keepOnly(kept, group.variants.flatten().filter { it.id != kept.id }) }
+        ) = viewModelScope.launch {
+            gate.delete(vault.asksToUnlock) { vault.keepOnly(kept, group.variants.flatten().filter { it.id != kept.id }) }
+        }
 
         private companion object {
             const val STOP_MS = 5_000L

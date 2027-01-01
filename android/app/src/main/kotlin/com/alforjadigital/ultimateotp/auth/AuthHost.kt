@@ -42,7 +42,7 @@ fun AuthHost(
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (asked) delay(ANSWER_MS)
             asked = true
-            authenticate({ p.succeed() }, { message -> p.fail(message) })
+            authenticate(p.reason, { p.succeed() }, { message -> p.fail(message) })
         }
     }
     notice?.let { n ->

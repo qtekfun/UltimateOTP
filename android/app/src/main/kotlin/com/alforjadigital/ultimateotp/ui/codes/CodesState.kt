@@ -30,6 +30,8 @@ data class CodesUi(
     val searching: Boolean = false,
     val tag: String? = null,
     val grid: Boolean = false,
+    /** Setting "compact cards": smaller ones, in the list and in the grid. */
+    val compact: Boolean = false,
     /** Dragging to reorder is offered only in the manual order. */
     val manualOrder: Boolean = false,
     /** The "+" menu is open. */

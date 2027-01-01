@@ -503,6 +503,16 @@ class SyncEngine(
             throw e
         }
 
+    /** The release the account's server runs; null when it is older than the question (before 0.10.0). */
+    suspend fun serverVersion(): String? {
+        val account = requireAccount()
+        return try {
+            api(account).serverVersion(signer(account)).version
+        } catch (e: ApiException) {
+            if (e.status == NOT_FOUND) null else throw e
+        }
+    }
+
     /** Session metadata for the "Active sessions" screen (decision 9). */
     suspend fun sessions(): List<SessionInfo> {
         val account = requireAccount()
@@ -1134,6 +1144,7 @@ class SyncEngine(
 
     private companion object {
         const val FIRST_EPOCH = 1L
+        const val NOT_FOUND = 404
         val WRONG_PROOF = setOf("srp_failed", "invalid_email_code", "reauth_required")
         const val MAX_COMMIT_ATTEMPTS = 3
         const val POLL_MS = 2_000L

@@ -53,11 +53,30 @@ class IssuerIconsTest {
     }
 
     @Test
-    fun `brands without a bundled mark get a letter on the brand colour`() {
-        val ms = IssuerIcons.visualFor("Microsoft")
-        assertTrue(ms is IssuerVisual.Letter && ms.brand)
-        val aws = IssuerIcons.visualFor("Amazon Web Services")
-        assertTrue(aws is IssuerVisual.Letter && aws.brand)
+    fun `only the best known services match by their first word or a subdomain`() {
+        // In the pack, but an account with a longer name is not theirs.
+        assertEquals("target", IssuerIcons.keyFor("Target"))
+        assertNull(IssuerIcons.keyFor("Target Practice Club"))
+        assertNull(IssuerIcons.keyFor("target.example.org"))
+        assertEquals("nextcloud", IssuerIcons.keyFor("nextcloud.example.org"))
+    }
+
+    @Test
+    fun `a domain finds its logo`() {
+        assertEquals("amazon", IssuerIcons.keyFor("amazon.co.uk"))
+        assertEquals("amazonwebservices", IssuerIcons.keyFor("aws.amazon.com"))
+        assertEquals("amazonwebservices", IssuerIcons.keyFor("AWS"))
+        assertEquals("slack", IssuerIcons.keyFor("Slack"))
+        assertEquals("bookingdotcom", IssuerIcons.keyFor("Booking"))
+        assertEquals("nintendoaccount", IssuerIcons.keyFor("Nintendo"))
+    }
+
+    @Test
+    fun `brands without a bundled logo get a letter on the brand colour`() {
+        listOf("Microsoft", "Keycloak", "Debian").forEach {
+            val visual = IssuerIcons.visualFor(it)
+            assertTrue(visual is IssuerVisual.Letter && visual.brand, it)
+        }
     }
 
     @Test
@@ -80,12 +99,31 @@ class IssuerIconsTest {
     }
 
     @Test
-    fun `every bundled icon has a drawable and a brand colour`() {
-        assertTrue(SIMPLE_ICONS.size >= 150)
-        SIMPLE_ICONS.forEach { (slug, icon) ->
-            assertTrue(icon.drawable != 0, slug)
-            assertTrue(icon.brand in 0..0xFFFFFF, slug)
-            assertEquals(slug, IssuerIcons.keyFor(slug), slug)
+    fun `every bundled logo is found by its key and has a drawing`() {
+        assertTrue(IconPack.icons.size > 5000)
+        assertEquals(IconPack.icons.size, IconPack.icons.distinctBy { it.key }.size)
+        IconPack.icons.forEach { icon ->
+            assertEquals(icon, IconPack.find(icon.key))
+            assertTrue(icon.tile in 0..0xFFFFFF, icon.key)
+            assertTrue(IconPack.drawing(icon).isNotBlank(), icon.key)
         }
+    }
+
+    @Test
+    fun `every drawing becomes a vector`() {
+        IconPack.icons.forEach { icon ->
+            val vector = runCatching { IconVector.of(icon) }.getOrElse { throw AssertionError(icon.key, it) }
+            assertTrue(vector.root.size > 0, icon.key)
+        }
+    }
+
+    @Test
+    fun `the licences of the logos travel with the app`() {
+        val credits = IconPack.credits()
+        listOf("Simple Icons", "2fa.directory", "The above copyright notice and this permission notice").forEach {
+            assertTrue(it in credits, it)
+        }
+        // The app is sold: nothing that forbids it, and nothing that forbids changing the colour.
+        assertTrue(listOf("-NC", "-ND", "AGPL").none { it in credits })
     }
 }

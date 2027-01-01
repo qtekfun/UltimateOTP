@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from ultimateotp import API_VERSION, db, i18n
+from ultimateotp import API_VERSION, __version__, db, i18n
 from ultimateotp.auth import (
     auth_failed,
     bearer,
@@ -127,6 +127,12 @@ def srp_verify(request: Request, body: SrpVerifyRequest, signed: Signed) -> dict
 def signup(request: Request, body: SignupRequest, signed: Signed) -> dict[str, Any]:
     service = service_of(request)
     return _pending(request, lambda: service.login.signup(body, signed))
+
+
+@router.get("/version")
+def version(auth: Auth) -> dict[str, Any]:
+    """The release running here. Signed: a stranger is not told which version to attack."""
+    return {"version": __version__, "api_version": API_VERSION}
 
 
 @router.get("/sessions")

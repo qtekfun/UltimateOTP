@@ -86,7 +86,7 @@ class EditViewModel
             item: VaultItem,
             done: () -> Unit,
         ) = viewModelScope.launch {
-            if (gate.attempt { vault.delete(item.id) } is GateResult.Done) done()
+            if (gate.delete(vault.asksToUnlock) { vault.delete(item.id) } is GateResult.Done) done()
         }
     }
 

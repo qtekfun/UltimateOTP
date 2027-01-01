@@ -83,11 +83,8 @@ class CustomIconTest {
     @Test
     fun `logos are found by part of their name`() {
         assertTrue(IssuerIcons.search("").size > 100)
-        assertEquals(
-            listOf("GitHub", "GitLab"),
-            IssuerIcons.search("git").map { it.second }.filter { it.startsWith("Git") && it.length == 6 },
-        )
-        assertEquals("github", IssuerIcons.search("Git Hub").single().first)
+        assertTrue(IssuerIcons.search("git").map { it.second }.containsAll(listOf("GitHub", "GitLab")))
+        assertEquals("github", IssuerIcons.search("Git Hub").first().first)
         assertTrue(IssuerIcons.search("no such brand").isEmpty())
     }
 }

@@ -10,6 +10,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.alforjadigital.ultimateotp.R
+import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.core.crypto.Sodium
 import com.alforjadigital.ultimateotp.core.sync.AccountState
 import com.alforjadigital.ultimateotp.core.sync.account.AccountManagement
@@ -58,7 +59,7 @@ class AccountScreenUiTest {
 
     private fun model() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        model = AccountViewModel(context, AccountManagement(vault, backend.engine, backend.apiFor), vault)
+        model = AccountViewModel(context, AccountManagement(vault, backend.engine, backend.apiFor), vault, AuthGate())
     }
 
     @Test
