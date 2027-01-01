@@ -17,8 +17,5 @@ mkdir -p "$ANDROID_HOME/cmdline-tools"
 unzip -q "$zip" -d "$ANDROID_HOME/cmdline-tools"
 mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
 rm "$zip"
-sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-# `yes` ends with SIGPIPE when sdkmanager has read enough.
-(yes || true) | "$sdkmanager" --licenses > /dev/null
-"$sdkmanager" --install "${PACKAGES[@]}" > /dev/null
+"$ANDROID_HOME/cmdline-tools/latest/bin/android" --no-metrics --sdk="$ANDROID_HOME" sdk install "${PACKAGES[@]}" > /dev/null
 echo "ANDROID_HOME=$ANDROID_HOME" >> "${GITHUB_ENV:-/dev/null}"

@@ -4,6 +4,7 @@
 package com.alforjadigital.ultimateotp.buildlogic
 
 import app.cash.licensee.LicenseeExtension
+import app.cash.licensee.UnusedAction
 import io.gitlab.arturbosch.detekt.Detekt
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
@@ -107,6 +108,8 @@ internal fun Project.configureQuality(
     // Only GPL-3.0-compatible free licenses may ship. Anything else, including dependencies
     // without a declared license, fails the build.
     extensions.configure<LicenseeExtension> {
+        // One list for every module: most of them use only a part of it.
+        unusedAction(UnusedAction.IGNORE)
         allow("Apache-2.0")
         allow("MIT")
         allow("BSD-3-Clause")
