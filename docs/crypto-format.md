@@ -75,7 +75,7 @@ with its hash and a statement of the commit and the run that built it. It change
 - `LibSodium.kt` calls it through JNA: one call for each function, after checking the size of every array. It is the only
   file that knows about native code.
 - Gradle only takes these files from that repository, nothing else from it, and only with the pinned hashes.
-- Renovate looks for new builds and proposes them in a pull request of their own (docs/reproducible-builds.md says what to
+- Dependabot looks for new builds and proposes them in a pull request of their own (docs/reproducible-builds.md says what to
   check before merging it).
 
 Until 0.8.2 the app used the ionspin bindings 0.9.5. They were left because the Android libraries of 0.9.6 did not match

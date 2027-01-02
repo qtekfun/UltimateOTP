@@ -107,7 +107,7 @@ Gradle). Running the unit tests fully offline therefore needs those jars cached 
 
 ### Updating the verification metadata
 
-Renovate proposes the new versions every week, and `.github/workflows/checksums.yml` refreshes this file on its
+Dependabot proposes the new versions every week, and `.github/workflows/checksums.yml` refreshes this file on its
 branch. By hand:
 
 1. Regenerate **from an empty Gradle user home**, so that every artifact is downloaded and recorded (with a warm
