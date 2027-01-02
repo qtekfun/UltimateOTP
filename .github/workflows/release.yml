@@ -4,7 +4,8 @@
 # Release (see RELEASING.md).
 # - Tag vX.Y.Z (push): checks the tag against appVersion, runs the checks, builds the
 #   unsigned APK, signs and verifies it in a job of its own (the only one that sees the key: no Gradle,
-#   plugin or library runs there) and publishes a release of this repository with the APK and its SHA-256.
+#   plugin or library runs there) and publishes a release of this repository with the APK, the bundle for
+#   Google Play signed with the upload key, and the SHA-256 of both.
 #   Then it sends the same version to internal testing in Google Play (docs/google-play.md) and the source
 #   of the server to its public repository, where GitHub builds the image.
 # - Manual dispatch: a dry run that builds and checks everything and publishes nothing.
@@ -190,8 +191,61 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The upload key is not the one of the APK, and neither job sees the key of the other.
+  sign-bundle:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      signed: ${{ steps.bundle.outputs.signed }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-bundle
+          path: bundle
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Sign, name and hash the bundle
+        id: bundle
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+          VERSION: ${{ needs.apk.outputs.version }}
+          PUBLISH: ${{ needs.apk.outputs.publish }}
+        run: |
+          if [[ -z "$PLAY_UPLOAD_KEYSTORE_BASE64" ]]; then
+            if [[ "$PUBLISH" == true ]]; then
+              echo "::error::Missing upload key (PLAY_UPLOAD_KEYSTORE_BASE64, see docs/google-play.md)"; exit 1
+            fi
+            echo "::warning::Dry run without the upload key: no signed bundle"; exit 0
+          fi
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          (umask 077 && base64 -d <<< "$PLAY_UPLOAD_KEYSTORE_BASE64" > "$work/upload.jks")
+          file="UltimateOTP-$VERSION.aab"
+          mv "$(find bundle -name '*.aab')" "$file"
+          jarsigner -keystore "$work/upload.jks" -storepass:env PLAY_UPLOAD_PASSWORD "$file" upload > /dev/null
+          # An unsigned bundle is refused only after the whole upload: find out here.
+          result=$(jarsigner -verify "$file")
+          [[ "$result" == *"jar verified"* ]] || { echo "::error::The bundle is not signed"; exit 1; }
+          sha256sum "$file" > "$file.sha256"
+          cat "$file.sha256" >> "$GITHUB_STEP_SUMMARY"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.bundle.outputs.signed == 'true'
+        with:
+          name: bundle
+          path: UltimateOTP-*.aab*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    needs: [apk, sign]
+    needs: [apk, sign, sign-bundle]
     if: needs.apk.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -202,22 +256,30 @@ jobs:
         with:
           name: apk
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.apk.outputs.version }}
         run: |
           apk="UltimateOTP-$VERSION.apk"
-          sha256sum -c "$apk.sha256"
+          bundle="UltimateOTP-$VERSION.aab"
+          sha256sum -c "$apk.sha256" "$bundle.sha256"
           # The backticks are Markdown for the notes, not a command.
           # shellcheck disable=SC2016
           printf '\nSHA-256: `%s`\n' "$(cut -d' ' -f1 "$apk.sha256")" >> notes.md
-          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag \
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" "$bundle" "$bundle.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "UltimateOTP $VERSION" --notes-file notes.md --latest
 
+  # Last and on its own: if Google refuses, the release is already out and only this job is run again.
+  # It sends the same file as the release. A dry run logs in, and sends nothing.
   play:
-    needs: [apk, sign, publish]
-    if: ${{ !cancelled() && needs.sign.result == 'success' && (needs.publish.result == 'success' || needs.apk.outputs.publish != 'true') }}
+    needs: [apk, sign, sign-bundle, publish]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && needs.sign-bundle.outputs.signed == 'true' && (needs.publish.result == 'success' || needs.apk.outputs.publish != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -230,38 +292,12 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: unsigned-bundle
-          path: bundle
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Sign the bundle with the upload key
-        id: bundle
-        env:
-          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
-          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
-        run: |
-          if [[ -z "$PLAY_UPLOAD_KEYSTORE_BASE64" ]]; then
-            echo "::warning::No upload key (PLAY_UPLOAD_KEYSTORE_BASE64): nothing goes to Google Play"; exit 0
-          fi
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          (umask 077 && base64 -d <<< "$PLAY_UPLOAD_KEYSTORE_BASE64" > "$work/upload.jks")
-          file=$(find bundle -name '*.aab')
-          jarsigner -keystore "$work/upload.jks" -storepass:env PLAY_UPLOAD_PASSWORD "$file" upload > /dev/null
-          # An unsigned bundle is refused only after the whole upload: find out here.
-          result=$(jarsigner -verify "$file")
-          [[ "$result" == *"jar verified"* ]] || { echo "::error::The bundle is not signed"; exit 1; }
-          echo "file=$file" >> "$GITHUB_OUTPUT"
+          name: bundle
 
       - name: Send it to internal testing
-        if: steps.bundle.outputs.file != ''
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          FILE: ${{ steps.bundle.outputs.file }}
+          FILE: UltimateOTP-${{ needs.apk.outputs.version }}.aab
           CODE: ${{ needs.apk.outputs.code }}
           PUBLISH: ${{ needs.apk.outputs.publish }}
         run: |
