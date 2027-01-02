@@ -46,7 +46,7 @@ gh repo deploy-key add server-repo.pub -R alforjadigital/ultimateotp-server --al
    git tag vX.Y.Z && git push origin vX.Y.Z
    ```
 5. The **Release** workflow checks that the tag matches `appVersion`, runs `./gradlew check`, builds, signs and publishes a release with the APK, the bundle for Google Play (`.aab`, signed with the upload key), the SHA-256 of both and the notes of that version. Run by hand, it is a dry run that publishes nothing.
-6. The same workflow sends the version to Google Play, to internal testing and, once a person has released a first version in closed testing, there too: see [docs/google-play.md](docs/google-play.md).
+6. The same workflow sends the version to internal testing in Google Play: see [docs/google-play.md](docs/google-play.md).
 7. Its last job sends the source of the server and the tag to the public repository ([tools/release/publish_server.sh](tools/release/publish_server.sh) lists the files). There, GitHub scans the server (OWASP ZAP, Trivy, Grype), builds the image for amd64 and arm64, signs where it came from, publishes it as `ghcr.io/alforjadigital/ultimateotp-server:X.Y.Z` and then points `.env.example` to it. If a scan fails, no image comes out: fix it in the next version.
 8. F-Droid picks the new tag up by itself (`UpdateCheckMode: Tags`).
 

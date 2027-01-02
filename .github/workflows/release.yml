@@ -6,7 +6,7 @@
 #   unsigned APK, signs and verifies it in a job of its own (the only one that sees the key: no Gradle,
 #   plugin or library runs there) and publishes a release of this repository with the APK, the bundle for
 #   Google Play signed with the upload key, and the SHA-256 of both.
-#   Then it sends the same version to the testing tracks of Google Play (docs/google-play.md) and the source
+#   Then it sends the same version to internal testing in Google Play (docs/google-play.md) and the source
 #   of the server to its public repository, where GitHub builds the image.
 # - Manual dispatch: a dry run that builds and checks everything and publishes nothing.
 name: Release
@@ -294,7 +294,7 @@ jobs:
         with:
           name: bundle
 
-      - name: Send it to the testing tracks
+      - name: Send it to internal testing
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           FILE: UltimateOTP-${{ needs.apk.outputs.version }}.aab

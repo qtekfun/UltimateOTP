@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sends an app bundle to the testing tracks of Google Play: internal, and closed once it is in use.
-
-Closed testing is in use when a person has released a first version there. Open testing and production are never touched.
+"""Sends an app bundle to the internal testing track of Google Play. Never touches any other track.
 
     PLAY_SERVICE_ACCOUNT_JSON='<key of the service account>' tools/release/play_upload.py <bundle.aab> <versionCode>
     PLAY_SERVICE_ACCOUNT_JSON='<key of the service account>' tools/release/play_upload.py --check
@@ -26,8 +24,7 @@ import urllib.parse
 import urllib.request
 
 PACKAGE = "com.alforjadigital.ultimateotp"
-INTERNAL = "internal"
-CLOSED = "alpha"  # the closed testing track that every app has; the ones made by hand are left alone
+TRACK = "internal"
 HOST = "https://androidpublisher.googleapis.com"
 APP = f"/androidpublisher/v3/applications/{PACKAGE}"
 NOTES = pathlib.Path(__file__).resolve().parents[2] / "fastlane/metadata/android"
@@ -81,14 +78,8 @@ def release_notes(version_code, languages, root=NOTES):
     return notes
 
 
-def released(track):
-    """Version codes that testers of this track get. A draft does not count: nobody has released it yet."""
-    return [code for release in track.get("releases", []) if release.get("status") in ("completed", "inProgress")
-            for code in release.get("versionCodes", [])]
-
-
 def publish(bundle, version_code, bearer, send=http, notes_root=NOTES):
-    """Returns the status of the release, completed (testers get it) or draft (someone has to press the button), and its tracks."""
+    """Returns the status of the release: completed (testers get it) or draft (someone has to press the button)."""
     def call(method, path, body=None, content="application/json", upload=False):
         data = body if isinstance(body, bytes) else None if body is None else json.dumps(body).encode()
         return send(method, HOST + ("/upload" if upload else "") + APP + path, data,
@@ -103,14 +94,11 @@ def publish(bundle, version_code, bearer, send=http, notes_root=NOTES):
         # Only the languages of the store listing: others may be refused.
         languages = {item["language"] for item in call("GET", f"{edit}/listings").get("listings", [])}
         languages.add(call("GET", f"{edit}/details").get("defaultLanguage", "es-ES"))
-        found = call("GET", f"{edit}/tracks").get("tracks", [])
-        tracks = [INTERNAL] + [CLOSED for track in found if track["track"] == CLOSED and released(track)]
-        for track in tracks:
-            call("PUT", f"{edit}/tracks/{track}", {"track": track, "releases": [
-                {"versionCodes": [str(version_code)], "status": status,
-                 "releaseNotes": release_notes(version_code, languages, notes_root)}]})
+        call("PUT", f"{edit}/tracks/{TRACK}", {"track": TRACK, "releases": [
+            {"versionCodes": [str(version_code)], "status": status,
+             "releaseNotes": release_notes(version_code, languages, notes_root)}]})
         call("POST", f"{edit}:commit")
-        return status, tracks
+        return status
 
     try:
         return attempt("completed")
@@ -122,12 +110,10 @@ def publish(bundle, version_code, bearer, send=http, notes_root=NOTES):
 
 
 def check(bearer, send=http):
-    """Reads the tracks in an edit and throws it away: what is not committed never reaches the store."""
+    """Opens an edit and throws it away: what is not committed never reaches the store."""
     headers = {"Authorization": f"Bearer {bearer}", "Content-Type": "application/json"}
     edit = send("POST", f"{HOST}{APP}/edits", b"{}", headers)["id"]
-    found = send("GET", f"{HOST}{APP}/edits/{edit}/tracks", None, headers).get("tracks", [])
     send("DELETE", f"{HOST}{APP}/edits/{edit}", None, headers)
-    return {track["track"]: released(track) for track in found}
 
 
 def main(argv):
@@ -137,19 +123,17 @@ def main(argv):
     try:
         bearer = access_token(json.loads(os.environ["PLAY_SERVICE_ACCOUNT_JSON"]))
         if only_check:
-            found = check(bearer)
+            check(bearer)
             print("Google Play lets the account in")
-            for name in (INTERNAL, CLOSED):
-                print(f"{name}: {', '.join(found.get(name, [])) or 'nothing released'}")
             return
         version_code = int(argv[2])
-        status, tracks = publish(argv[1], version_code, bearer)
+        status = publish(argv[1], version_code, bearer)
     except (PlayError, urllib.error.URLError) as error:
         sys.exit(f"::error::Google Play: {error}")
     if status == "draft":
-        print(f"::warning::{version_code} is a draft ({', '.join(tracks)}): open it in the Play Console and roll it out")
+        print(f"::warning::{version_code} is a draft in internal testing: open it in the Play Console and roll it out")
     else:
-        print(f"{version_code} is sent to: {', '.join(tracks)}")
+        print(f"{version_code} is out for the internal testers")
 
 
 if __name__ == "__main__":
