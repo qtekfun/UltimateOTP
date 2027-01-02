@@ -142,6 +142,9 @@ class UotpApi(
 
     suspend fun serverInfo(): ServerInfo = call("GET", "/otp/v1/server-info", null, null, null, ServerInfo.serializer())
 
+    suspend fun serverVersion(signer: Signer): ServerVersion =
+        call("GET", "/otp/v1/version", null, signer, null, ServerVersion.serializer())
+
     suspend fun enroll(
         token: String,
         signer: Signer,

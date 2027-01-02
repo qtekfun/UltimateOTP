@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,22 @@ import com.alforjadigital.ultimateotp.ui.theme.Space
 
 private const val MILLIS = 1_000L
 private const val DENSE_FROM = 6
+private const val LARGE_FONT = 1.5f
+
+/** How a card is drawn: a row of the list or a tile of the grid, normal or small (setting "compact cards"). */
+enum class CardSize(
+    val padding: Dp,
+    val avatar: Dp,
+    val ring: Dp,
+) {
+    ROW(Space.Lg, 48.dp, 44.dp),
+    SMALL_ROW(Space.Sm, 36.dp, 32.dp),
+    TILE(Space.Md, 40.dp, 36.dp),
+    SMALL_TILE(Space.Sm, 28.dp, 28.dp),
+    ;
+
+    val small get() = this == SMALL_ROW || this == SMALL_TILE
+}
 
 /** The code of [item] at [now] and when it changes; HOTP never expires on its own. */
 data class CodeView(
@@ -91,7 +109,7 @@ fun codeView(
 fun CodeCard(
     item: VaultItem,
     now: Long,
-    compact: Boolean,
+    size: CardSize,
     selected: Boolean,
     copied: Boolean,
     onCopy: (String) -> Unit,
@@ -139,8 +157,6 @@ fun CodeCard(
         color = container,
         border = if (selected && !copied) BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary) else null,
     ) {
-        val pad = if (compact) Space.Md else Space.Lg
-        val avatar = if (compact) 40.dp else 48.dp
         val sub =
             when {
                 !copied -> subtitle
@@ -151,15 +167,17 @@ fun CodeCard(
         val codeColor = if (copied) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
         val trailing: @Composable () -> Unit = {
             if (otp.type == OtpType.HOTP) {
-                FilledTonalIconButton(onClick = onNext) { Icon(Icons.Filled.Refresh, stringResource(R.string.next_code)) }
+                FilledTonalIconButton(onClick = onNext, modifier = if (size.small) Modifier.size(size.avatar) else Modifier) {
+                    Icon(Icons.Filled.Refresh, stringResource(R.string.next_code))
+                }
             } else {
                 Box(Modifier.clearAndSetSemantics {}) {
-                    CountdownRing(view.remainingMillis, otp.period, size = if (compact) 36.dp else 44.dp)
+                    CountdownRing(view.remainingMillis, otp.period, size = size.ring)
                 }
             }
         }
         val titleBlock: @Composable (Modifier) -> Unit = { m ->
-            Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(m, verticalArrangement = Arrangement.spacedBy(if (size.small) 0.dp else 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Xs)) {
                     if (item.favorite) {
                         Icon(
@@ -169,7 +187,12 @@ fun CodeCard(
                             modifier = Modifier.size(14.dp),
                         )
                     }
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        title,
+                        style = if (size.small) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 if (sub.isNotEmpty()) {
                     Text(
@@ -185,49 +208,93 @@ fun CodeCard(
         }
         val codeRow: @Composable () -> Unit = {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Space.Md),
+                horizontalArrangement = Arrangement.spacedBy(if (size.small) Space.Sm else Space.Md),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     codeText,
                     style =
                         when {
-                            !compact -> CodeStyles.Large
-                            view.code.length > DENSE_FROM -> CodeStyles.Dense
+                            size == CardSize.ROW -> CodeStyles.Large
+                            size.small || view.code.length > DENSE_FROM -> CodeStyles.Dense
                             else -> CodeStyles.Medium
                         },
                     color = codeColor,
                     maxLines = 1,
                     softWrap = false,
                 )
-                if (!hidden) NextPreview(view, if (copied) codeColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!hidden) {
+                    NextPreview(
+                        view,
+                        if (copied) codeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (size.small) CodeStyles.Tiny else CodeStyles.Small,
+                    )
+                }
             }
         }
-        if (compact) {
-            Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Md)) {
-                    Leading(copied, title, otp.label, item.icon, avatar, dragHandle)
+        val leading: @Composable () -> Unit = { Leading(copied, title, otp.label, item.icon, size.avatar, dragHandle) }
+        when {
+            // One line: who on the left, the code on the right. With large fonts it would not fit: then as a tile.
+            size == CardSize.SMALL_ROW && LocalDensity.current.fontScale < LARGE_FONT -> {
+                Row(
+                    Modifier.padding(horizontal = Space.Md, vertical = size.padding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.Md),
+                ) {
+                    leading()
                     titleBlock(Modifier.weight(1f))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
-                    Box(Modifier.weight(1f)) { codeRow() }
+                    SmallCode(codeText, codeColor, view.takeUnless { hidden })
                     trailing()
                 }
             }
-        } else {
-            Row(
-                Modifier.padding(pad),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.Md),
-            ) {
-                Leading(copied, title, otp.label, item.icon, avatar, dragHandle)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    titleBlock(Modifier)
-                    codeRow()
+
+            size == CardSize.ROW -> {
+                Row(
+                    Modifier.padding(size.padding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.Md),
+                ) {
+                    leading()
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        titleBlock(Modifier)
+                        codeRow()
+                    }
+                    trailing()
                 }
-                trailing()
+            }
+
+            else -> {
+                Column(
+                    Modifier.padding(size.padding),
+                    verticalArrangement = Arrangement.spacedBy(if (size.small) Space.Xs else Space.Sm),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (size.small) Space.Sm else Space.Md),
+                    ) {
+                        leading()
+                        titleBlock(Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                        Box(Modifier.weight(1f)) { codeRow() }
+                        trailing()
+                    }
+                }
             }
         }
+    }
+}
+
+/** The code of a small row, with the next one under it. */
+@Composable
+private fun SmallCode(
+    text: String,
+    color: Color,
+    view: CodeView?,
+) {
+    Column(horizontalAlignment = Alignment.End) {
+        Text(text, style = CodeStyles.Dense, color = color, maxLines = 1, softWrap = false)
+        if (view != null) NextPreview(view, color, CodeStyles.Tiny)
     }
 }
 
@@ -235,13 +302,14 @@ fun CodeCard(
 private fun NextPreview(
     view: CodeView,
     color: Color,
+    style: TextStyle,
 ) {
     val alpha by animateFloatAsState(if (view.showNext) 1f else 0f, tween(300), label = "next preview")
     val next = view.next
     if (next != null || alpha > 0f) {
         Text(
             formatCode(next ?: view.code),
-            style = CodeStyles.Small,
+            style = style,
             softWrap = false,
             color = color,
             maxLines = 1,

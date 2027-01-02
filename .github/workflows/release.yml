@@ -1,14 +1,13 @@
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Release of the Android app and the server image (see RELEASING.md).
-# - Tag vX.Y.Z or vX.Y.Z-rc.N (push): checks the tag against the app's versionName, runs the checks,
-#   builds the unsigned APK, signs and verifies it in a job of its own (the only one that sees the
-#   key: no Gradle, plugin or library runs there), builds the server image (amd64 + arm64) and pushes it to
-#   GHCR as `ghcr.io/<owner>/ultimateotp-server:X.Y.Z`, then publishes a GitHub Release with
-#   `UltimateOTP-X.Y.Z.apk` and its SHA-256. 0.x versions and -rc tags are pre-releases.
-# - Manual dispatch: a dry run that builds and checks everything and publishes nothing. Without the
-#   signing secrets the dry-run APK is unsigned.
+# Release (see RELEASING.md).
+# - Tag vX.Y.Z (push): checks the tag against appVersion, runs the checks, builds the
+#   unsigned APK, signs and verifies it in a job of its own (the only one that sees the key: no Gradle,
+#   plugin or library runs there) and publishes a release of this repository with the APK and its SHA-256.
+#   Then it sends the same version to internal testing in Google Play (docs/google-play.md) and the source
+#   of the server to its public repository, where GitHub builds the image.
+# - Manual dispatch: a dry run that builds and checks everything and publishes nothing.
 name: Release
 
 on:
@@ -16,21 +15,21 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   apk:
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.v.outputs.version }}
-      prerelease: ${{ steps.v.outputs.prerelease }}
       publish: ${{ steps.v.outputs.publish }}
+      code: ${{ steps.code.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,70 +41,97 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
         run: |
-          version=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' android/app/build.gradle.kts)
-          test -n "$version" || { echo "::error::No versionName in android/app/build.gradle.kts"; exit 1; }
+          version=$(sed -n 's/^appVersion=//p' android/gradle.properties)
+          test -n "$version" || { echo "::error::No appVersion in android/gradle.properties"; exit 1; }
           if [[ "$EVENT" == push && "$REF_TYPE" == tag ]]; then
             publish=true
             test "v$version" = "$GITHUB_REF_NAME" \
-              || { echo "::error::Tag $GITHUB_REF_NAME does not match versionName $version"; exit 1; }
+              || { echo "::error::Tag $GITHUB_REF_NAME does not match appVersion $version"; exit 1; }
+            grep -q "^## \[$version\]" CHANGELOG.md \
+              || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
           else
             publish=false
             echo "::notice::Dry run of $version: builds and checks everything, publishes nothing"
           fi
-          case "$version" in 0.* | *-*) prerelease=true ;; *) prerelease=false ;; esac
-          { echo "version=$version"; echo "prerelease=$prerelease"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+          { echo "version=$version"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {found=1; next} found && /^## \[/ {exit} found {print}' \
+            CHANGELOG.md > notes.md
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      # Robolectric's Android jars, as the CI of master left them. Read only: nothing else could read
-      # a copy saved here. Without a copy, the tests download them.
-      - name: Restore Robolectric Android jars
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
-          restore-keys: robolectric-${{ runner.os }}-
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
 
       # Unsigned: the signing secrets are not in this job.
-      - name: Check and build the release APK
+      - name: Check and build the release APK and the bundle for Google Play
         working-directory: android
-        run: ./gradlew check assembleRelease
+        run: ./gradlew check assembleRelease bundleRelease
+
+      - name: Version code
+        id: code
+        run: |
+          code=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["elements"][0]["versionCode"])' \
+            < android/app/build/outputs/apk/release/output-metadata.json)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-apk
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-bundle
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
 
   # Only the Android SDK's own tools run here, next to the key.
   sign:
     needs: apk
-    runs-on: [self-hosted, alforja]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tools/release
+          sparse-checkout: |
+            tools/release
+            tools/ci
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsigned-apk
           path: unsigned
 
-      # v2 only, as the Android Gradle plugin signs this app. --alignment-preserved: apksigner otherwise
-      # moves the entries, and F-Droid's build would no longer match (checked in the next step).
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      # --alignment-preserved: apksigner otherwise moves the entries, and a rebuild would no longer
+      # match (checked in the next step).
       - name: Sign the APK
         env:
           UOTP_KEYSTORE_BASE64: ${{ secrets.UOTP_KEYSTORE_BASE64 }}
           UOTP_KEYSTORE_PASSWORD: ${{ secrets.UOTP_KEYSTORE_PASSWORD }}
-          UOTP_KEY_ALIAS: ${{ secrets.UOTP_KEY_ALIAS }}
           UOTP_KEY_PASSWORD: ${{ secrets.UOTP_KEY_PASSWORD }}
           PUBLISH: ${{ needs.apk.outputs.publish }}
         run: |
@@ -116,14 +142,16 @@ jobs:
             echo "::warning::Dry run without signing secrets: the APK is unsigned"; exit 0
           fi
           bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
-          keystore="$RUNNER_TEMP/release.jks"
-          trap 'rm -f "$keystore"' EXIT
+          work=$(mktemp -d)
+          keystore="$work/release.jks"
+          trap 'rm -rf "$work"' EXIT
           (umask 077 && base64 -d <<< "$UOTP_KEYSTORE_BASE64" > "$keystore")
+          apk=$(find unsigned -name app-release-unsigned.apk)
           "$bt/apksigner" sign --alignment-preserved true \
             --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false \
-            --ks "$keystore" --ks-key-alias "$UOTP_KEY_ALIAS" \
+            --ks "$keystore" --ks-key-alias release \
             --ks-pass env:UOTP_KEYSTORE_PASSWORD --key-pass env:UOTP_KEY_PASSWORD \
-            --out signed.apk unsigned/app-release-unsigned.apk
+            --out signed.apk "$apk"
 
       # The default `bash -e` has no pipefail: commands that must fail the step are not piped.
       - name: Verify, name and hash the APK
@@ -132,13 +160,14 @@ jobs:
           PUBLISH: ${{ needs.apk.outputs.publish }}
         run: |
           bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          unsigned=$(find unsigned -name app-release-unsigned.apk)
           if [[ -f signed.apk ]]; then
             src=signed.apk
-            python3 -I tools/release/same_contents.py unsigned/app-release-unsigned.apk "$src"
+            python3 -I tools/release/same_contents.py "$unsigned" "$src"
             certs=$("$bt/apksigner" verify --print-certs "$src")
             { echo '```'; grep -v WARNING <<< "$certs" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$PUBLISH" != true ]]; then
-            src=unsigned/app-release-unsigned.apk
+            src="$unsigned"
           else
             echo "::error::No signed release APK"; exit 1
           fi
@@ -150,82 +179,21 @@ jobs:
           cp "$src" "$apk"
           sha256sum "$apk" > "$apk.sha256"
           cat "$apk.sha256" >> "$GITHUB_STEP_SUMMARY"
+          cp "$(find unsigned -name notes.md)" notes.md
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk
-          path: UltimateOTP-*.apk*
+          path: |
+            UltimateOTP-*.apk*
+            notes.md
           if-no-files-found: error
           retention-days: 7
 
-  image:
-    # After the signed APK: a failed build or signature never leaves a pushed image tag behind.
-    needs: [apk, sign]
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
-      # Signed build provenance (Sigstore, through GitHub's attestation API).
-      id-token: write
-      attestations: write
-    outputs:
-      image: ${{ steps.name.outputs.image }}
-      digest: ${{ steps.build.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Image name
-        id: name
-        env:
-          OWNER: ${{ github.repository_owner }}
-        # GHCR repository names must be lowercase.
-        run: echo "image=ghcr.io/${OWNER,,}/ultimateotp-server" >> "$GITHUB_OUTPUT"
-
-      # Started by hand: buildx cannot create this container itself on our own runner.
-      - name: Start BuildKit
-        run: |
-          podman run -d --name buildkit --privileged --network host \
-            docker.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c --addr tcp://127.0.0.1:1234
-          docker buildx create --use --name own --driver remote tcp://127.0.0.1:1234
-          for _ in $(seq 30); do docker buildx inspect --bootstrap && exit 0; sleep 1; done; exit 1
-
-      - if: needs.apk.outputs.publish == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      # Built from the repository root: the image needs server/ and contracts/db/migrations.
-      - id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: server/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: ${{ needs.apk.outputs.publish == 'true' }}
-          tags: ${{ steps.name.outputs.image }}:${{ needs.apk.outputs.version }}
-          provenance: true
-          sbom: true
-
-      # Says, signed by GitHub, that this workflow built the image from this repository. It is kept
-      # next to the image too, so that it can be checked before the image is deployed.
-      # GitHub only offers it to public repositories in this plan.
-      - if: ${{ needs.apk.outputs.publish == 'true' && !github.event.repository.private }}
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: ${{ steps.name.outputs.image }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-          create-storage-record: false
-
   publish:
-    needs: [apk, sign, image]
+    needs: [apk, sign]
     if: needs.apk.outputs.publish == 'true'
-    runs-on: [self-hosted, alforja]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
@@ -234,45 +202,92 @@ jobs:
         with:
           name: apk
 
-      - name: Publish the GitHub Release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.apk.outputs.version }}
-          PRERELEASE: ${{ needs.apk.outputs.prerelease }}
-          IMAGE: ${{ needs.image.outputs.image }}
-          DIGEST: ${{ needs.image.outputs.digest }}
         run: |
           apk="UltimateOTP-$VERSION.apk"
           sha256sum -c "$apk.sha256"
-          cat > notes.md <<EOF
-          UltimateOTP $VERSION.
+          # The backticks are Markdown for the notes, not a command.
+          # shellcheck disable=SC2016
+          printf '\nSHA-256: `%s`\n' "$(cut -d' ' -f1 "$apk.sha256")" >> notes.md
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "UltimateOTP $VERSION" --notes-file notes.md --latest
 
-          Early development, **not audited**: do not use it for real 2FA secrets yet. It works offline on
-          its own; sync needs a self-hosted UltimateOTP server (see docs/deploy.md).
+  play:
+    needs: [apk, sign, publish]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && (needs.publish.result == 'success' || needs.apk.outputs.publish != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/release
+            fastlane/metadata
 
-          SHA-256: \`$(cut -d' ' -f1 "$apk.sha256")\`
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-bundle
+          path: bundle
 
-          Server image: \`$IMAGE:$VERSION\` (\`$DIGEST\`)
-          EOF
-          if [[ "$PRERELEASE" == true ]]; then flag=--prerelease; else flag=--latest; fi
-          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --verify-tag \
-            --title "UltimateOTP $VERSION" --notes-file notes.md "$flag"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
 
-      # The public repository holds the installation files; only the version changes there.
-      - name: Point the installation repository to this version
+      - name: Sign the bundle with the upload key
+        id: bundle
         env:
-          DEPLOY_KEY: ${{ secrets.SERVER_REPO_DEPLOY_KEY }}
-          VERSION: ${{ needs.apk.outputs.version }}
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
         run: |
-          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-          (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$work/key")
-          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$work/known_hosts"
-          export GIT_SSH_COMMAND="ssh -i $work/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$work/known_hosts"
-          git clone -q --depth 1 ssh://git@github.com/alforjadigital/ultimateotp-server "$work/repo"
-          cd "$work/repo"
-          sed -i "s/^UOTP_VERSION=.*/UOTP_VERSION=$VERSION/" .env.example
-          grep -qx "UOTP_VERSION=$VERSION" .env.example
-          git diff --quiet && exit 0
-          git -c user.name="UltimateOTP release" -c user.email="noreply@github.com" commit -qam "Version $VERSION"
-          git push -q origin HEAD:main
+          if [[ -z "$PLAY_UPLOAD_KEYSTORE_BASE64" ]]; then
+            echo "::warning::No upload key (PLAY_UPLOAD_KEYSTORE_BASE64): nothing goes to Google Play"; exit 0
+          fi
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          (umask 077 && base64 -d <<< "$PLAY_UPLOAD_KEYSTORE_BASE64" > "$work/upload.jks")
+          file=$(find bundle -name '*.aab')
+          jarsigner -keystore "$work/upload.jks" -storepass:env PLAY_UPLOAD_PASSWORD "$file" upload > /dev/null
+          # An unsigned bundle is refused only after the whole upload: find out here.
+          result=$(jarsigner -verify "$file")
+          [[ "$result" == *"jar verified"* ]] || { echo "::error::The bundle is not signed"; exit 1; }
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - name: Send it to internal testing
+        if: steps.bundle.outputs.file != ''
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          FILE: ${{ steps.bundle.outputs.file }}
+          CODE: ${{ needs.apk.outputs.code }}
+          PUBLISH: ${{ needs.apk.outputs.publish }}
+        run: |
+          if [[ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "::warning::No service account (PLAY_SERVICE_ACCOUNT_JSON): nothing goes to Google Play"
+          elif [[ "$PUBLISH" == true ]]; then
+            python3 tools/release/play_upload.py "$FILE" "$CODE"
+          else
+            python3 tools/release/play_upload.py --check
+          fi
+
+  # The image of the server is built by GitHub, in the public repository of the server: it receives the
+  # source of this version and its tag. A dry run only shows what would change there.
+  server:
+    needs: [apk, publish]
+    if: ${{ !cancelled() && needs.apk.result == 'success' && (needs.publish.result == 'success' || needs.apk.outputs.publish != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Send the source of the server
+        env:
+          SERVER_REPO_DEPLOY_KEY: ${{ secrets.SERVER_REPO_DEPLOY_KEY }}
+          VERSION: ${{ needs.apk.outputs.version }}
+          PUBLISH: ${{ needs.apk.outputs.publish }}
+        run: tools/release/publish_server.sh "$VERSION" "$PUBLISH"

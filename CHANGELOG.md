@@ -14,60 +14,67 @@ has the version of the release since 0.9.0-rc.2, and the API contract (`contract
 
 ## [Unreleased]
 
-## [0.9.0-rc.4] - 2026-12-29
+## [0.10.0] - 2027-01-02
 
-Android `versionCode` 17. Tag `v0.9.0-rc.4`. The server and its API do not change.
+Android `versionCode` 100099. API contract 2.2.0 (additive).
+
+### Added
+- 5,213 logos instead of 171, 1,839 of them in colour, from Simple Icons (CC0) and 2fa.directory (MIT).
+- Compact cards, in the list and in the grid (Settings, Appearance).
+- Settings show the version of the app and that of the server. Only the devices of an account can ask the server for it.
+- The licences of the logos and a link to the source code, in Settings, About.
 
 ### Changed
-- New package name: `com.alforjadigital.ultimateotp`. Android sees a new app: it installs next to the old one and does not take its data.
+- **The app needs a 64-bit phone.** On a 32-bit one, creating an account could fail for lack of memory. Android does not install this version there; the previous one keeps working.
+- Every deletion asks for the fingerprint or the screen lock, also right after opening the app.
+- The trash says how many days each account has left, and the delete question says that it goes there for 30 days.
 
-## [0.9.0-rc.3] - 2026-12-27
+### Fixed
+- After removing the last account of the chosen tag, the list stayed empty with no way to clear the filter.
 
-Android `versionCode` 16. Tag `v0.9.0-rc.3`. The server and its API do not change.
+## [0.9.1] - 2026-12-31
+
+Android `versionCode` 90199. The app does not change.
+
+### Security
+- The server image has Python 3.13.18, which fixes CVE-2026-115557 (critical) and other vulnerabilities of 3.13.16.
+- The server image is also scanned with Grype before it is published. Trivy alone did not see the Python of the image.
+
+### Changed
+- Every version also goes to internal testing in Google Play.
+
+## [0.9.0] - 2026-12-30
+
+Android `versionCode` 90099. It gathers everything of the release candidates of 0.9.0. The server and its API do not change.
 
 ### Added
 
 - **Clean duplicates**, in Settings: finds the entries that give the same code. Identical ones go with one button and the
   oldest stays. If anything differs (name, notes, tags, icon...), the app shows it and asks which one to keep. What is
   removed goes to the trash.
+- The server image carries a proof of origin signed by GitHub: which workflow built it and from which commit. Check it with
+  `gh attestation verify oci://ghcr.io/alforjadigital/ultimateotp-server:0.9.0 --repo alforjadigital/ultimateotp-server`.
+
+### Changed
+
+- New package name: `com.alforjadigital.ultimateotp`. Android sees a new app: it installs next to the old one and does not take its data.
+- The encryption library is now the official libsodium 1.0.23, built in the open at
+  [ultimate-sodium](https://github.com/alforjadigital/ultimate-sodium) from the source that its author signed. It replaces
+  third-party bindings that carried libsodium 1.0.20, whose newer files did not match their source.
+- New builds of libsodium arrive in a pull request of their own, with all the tests, and a person merges them.
+- Built, signed and published from the project's own server. GitHub builds the server image, in the public repository
+  [ultimateotp-server](https://github.com/alforjadigital/ultimateotp-server), which now has the source of the server too.
+
+### Fixed
+
+- Importing an account that was both in the list and in the trash could bring the copy in the trash back.
+- `ultimateotp --version` and the metrics said 0.1.0 in every release. The server now has the version of the release, and a
+  test fails if they differ.
 
 ### Security
 
 - The app could open without asking for the fingerprint if the phone had been unlocked, or the app used, in the last 30
   seconds. It could even open again right after locking. Now it always asks, and so does autofill when the app is locked.
-
-### Fixed
-
-- Importing an account that was both in the list and in the trash could bring the copy in the trash back.
-
-## [0.9.0-rc.2] - 2026-12-27
-
-Android `versionCode` 15. Tag `v0.9.0-rc.2`. The app does not change.
-
-### Added
-
-- The server image carries a proof of origin signed by GitHub: which workflow built it and from which commit. Check it with
-  `gh attestation verify oci://ghcr.io/qtekfun/ultimateotp-server:0.9.0-rc.2 --repo qtekfun/UltimateOTP`.
-
-### Fixed
-
-- `ultimateotp --version` and the metrics said 0.1.0 in every release. The server now has the version of the release, and a
-  test fails if they differ.
-
-## [0.9.0-rc.1] - 2026-12-27
-
-Android `versionCode` 14. Tag `v0.9.0-rc.1`. The formats, the server and its API do not change: what 0.8.2 encrypted opens
-in this version, and the other way round.
-
-### Changed
-
-- The encryption library is now the official libsodium 1.0.23, built in the open at
-  [ultimate-sodium](https://github.com/qtekfun/ultimate-sodium) from the source that its author signed. It replaces
-  third-party bindings that carried libsodium 1.0.20, whose newer files did not match their source.
-- A new libsodium is proposed by itself in a pull request, with all the tests.
-
-### Security
-
 - The server image has pydantic 2.14.4, which fixes two ways to get unexpected data past the validation. If you run a
   server, update its image.
 
@@ -333,12 +340,3 @@ Android `versionCode` 1. Tag `v0.1.0`. First tagged version; API contract 1.1.0,
 - Crypto format and test vectors generated with PyNaCl (`docs/crypto-format.md`,
   `docs/crypto-vectors/`), checked by both the Android and the server tests.
 - GPL-3.0-or-later license; release workflow that builds and signs the APK from a `v*` tag.
-
-[Unreleased]: https://github.com/qtekfun/UltimateOTP/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/qtekfun/UltimateOTP/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/qtekfun/UltimateOTP/compare/v0.1.2...v0.2.0
-[0.1.2]: https://github.com/qtekfun/UltimateOTP/compare/v0.1.1...v0.1.2
-[0.1.1]: https://github.com/qtekfun/UltimateOTP/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/qtekfun/UltimateOTP/releases/tag/v0.1.0

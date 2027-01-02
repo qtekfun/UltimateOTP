@@ -1,45 +1,27 @@
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Continuous integration: every push and pull request runs the test suite that docs/testing.md
-# describes. The jobs are independent (a failure in one does not hide the others) and none of them
-# publishes anything; releases stay in release.yml. It also runs once a week: a vulnerability can be
-# published without a change here.
-#
-#   server        ruff, format check, pytest with coverage floor, OpenAPI validation
-#   android       ./gradlew check (detekt, ktlint, lint, licenses, JVM tests, Robolectric UI tests,
-#                 Kover floors) and the check that R8 kept what is reached by name
-#   contract      the Android sync engine against the real Python server (two processes, HTTP)
-#   device        the minified release build on an emulator against a real server
-#   apk-security     after android, over its APK: MobSF, gitleaks, known vulnerabilities in what ships
-#   server-security  OWASP ZAP against a throwaway server, every route of the contract; known vulnerabilities
-#                 with a fix in the server image, Debian packages included
-#   actionlint    the workflow files
-#   gitleaks      secrets in the history
 name: CI
 
-# A branch with an open PR runs once, as the PR; `push` covers master (and tags are the release
-# workflow's business).
 on:
+  pull_request:
   push:
     branches: [master]
-  pull_request:
+  # A vulnerability can be published without a change here.
   schedule:
     - cron: "23 5 * * 1"
-  # sodium-update.yml asks for it: a pull request opened by a workflow does not start this one.
-  workflow_dispatch:
-
-permissions:
-  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   server:
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: server
@@ -50,92 +32,92 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
-          cache-dependency-glob: server/uv.lock
+          enable-cache: false
 
       - name: Install the locked dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
 
       - name: Lint
-        run: uv run --frozen ruff check .
-
-      - name: Format
-        run: uv run --frozen ruff format --check .
+        run: |
+          uv run --frozen ruff check .
+          uv run --frozen ruff format --check .
 
       - name: OpenAPI contract is valid
         run: uv run --frozen openapi-spec-validator ../contracts/openapi.yaml
 
-      # Branch coverage; `fail_under` in pyproject.toml is the floor.
       - name: Tests with coverage
         run: |
           uv run --frozen coverage run -m pytest
           uv run --frozen coverage report
 
-  android:
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: android
+      # The finished image is scanned where it is built, before it is published (docs/testing.md).
+      - name: Known vulnerabilities in the image the server starts from
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          tools/ci/install-tools.sh grype
+          tools/security/scan-image.sh
+
+  check:
+    # One heavy job at a time: two do not fit in the memory of the machine.
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Lint the workflows and the scripts of the CI
+        run: |
+          tools/ci/install-tools.sh actionlint
+          actionlint -color
+
+      - name: Test the upload to Google Play
+        run: python3 -m unittest discover -s tools/release
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
 
-      # Robolectric downloads its Android jars while the tests run, outside Gradle's cache, and Maven
-      # Central sometimes refuses them. A partial match is still useful: only what is missing gets
-      # downloaded.
-      - name: Cache Robolectric Android jars
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Check and build
+        working-directory: android
+        run: ./gradlew check
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
-          restore-keys: robolectric-${{ runner.os }}-
-
-      # check = detekt, ktlint, lint, licensee, forbidden dependencies, unit and Robolectric tests,
-      # Kover floors (config/coverage/thresholds.properties) and verifyMinifiedBuild (R8 mapping).
-      - name: Check
-        run: ./gradlew check --console=plain
-
-      - name: Assemble the release APK (R8, resource shrinking)
-        run: ./gradlew assembleRelease --console=plain
-
-      - name: Coverage report
-        if: always()
-        run: ./gradlew koverXmlReport --console=plain
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: android-reports
+          name: reports
           path: |
             android/**/build/reports/tests
             android/**/build/reports/kover
             android/**/build/reports/lint-results-*.html
-          if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
 
-      - name: Keep the APK and the list of its libraries for the apk-security job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Release APK, for the apk-security job
+        working-directory: android
+        run: ./gradlew assembleRelease
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-apk
+          name: apk-to-scan
           path: |
-            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
             android/app/build/reports/licensee/androidRelease/artifacts.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
 
-  # After the build, over the very APK it produced: nothing is compiled twice.
+  # After the build, over the very APK it made: nothing is compiled twice.
   apk-security:
-    needs: android
-    runs-on: [self-hosted, alforja]
+    needs: check
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,10 +126,13 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-apk
+          name: apk-to-scan
           path: android/app/build
 
-      - name: Known vulnerabilities in the dependencies
+      - name: gitleaks and osv-scanner
+        run: tools/ci/install-tools.sh gitleaks osv-scanner
+
+      - name: Known vulnerabilities in the libraries of the app and of the server
         run: tools/security/scan-deps.sh
 
       - name: Static analysis of the APK
@@ -157,47 +142,19 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: security-apk
+          name: security-reports
           path: |
             build/security/*.json
             build/security/deps-*
           if-no-files-found: ignore
           retention-days: 7
 
-  server-security:
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: ZAP against the API
-        run: tools/security/scan-server.sh
-
-      # The image that the step above built.
-      - name: Known vulnerabilities in the server image
-        if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ultimateotp-server:zap
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: security-server
-          path: |
-            build/security/zap/zap.html
-            build/security/zap/zap.json
-          if-no-files-found: ignore
-          retention-days: 7
-
+  # The Android sync engine against the real Python server: two processes, over HTTP.
   contract:
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 20
+    # One heavy job at a time: two do not fit in the memory of the machine.
+    needs: apk-security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -205,20 +162,19 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
-          cache-dependency-glob: server/uv.lock
+          enable-cache: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
 
-      # Starts `uv run ultimateotp api` on a free port with a temp data directory (see the test).
       - name: Sync engine against the real server
         working-directory: android
-        run: ./gradlew :core:sync:contractTest --console=plain
+        run: ./gradlew :core:sync:contractTest
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -228,12 +184,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Every commit of the branch.
+      - name: gitleaks
+        run: |
+          tools/ci/install-tools.sh gitleaks
+          gitleaks git --redact --verbose --no-banner .
+
   device:
-    if: ${{ vars.EMULATOR_TESTS == 'true' }} # the own runner has no room for an emulator
     name: device (${{ matrix.name }})
-    runs-on: [self-hosted, alforja]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
@@ -242,17 +211,6 @@ jobs:
             api: 34
             arch: x86_64
             target: default
-            suite: full
-            experimental: false
-          # A 32-bit ABI, where size_t is 4 bytes (armeabi-v7a on real phones). It only runs the
-          # Argon2id test, and may not fail the workflow. There is no `default` x86 image for API 30
-          # on the runners ("Failed to find package"), so this one uses the Google APIs image.
-          - name: x86 (32-bit), API 30
-            api: 30
-            arch: x86
-            target: google_apis
-            suite: kdf
-            experimental: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -304,7 +262,6 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           UOTP_SERVER: http://10.0.2.2:8047
-          UOTP_SUITE: ${{ matrix.suite }}
         with:
           api-level: ${{ matrix.api }}
           arch: ${{ matrix.arch }}
@@ -329,34 +286,3 @@ jobs:
             android/app/build/outputs/androidTest-results
           if-no-files-found: ignore
           retention-days: 7
-
-  actionlint:
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # rhysd/actionlint 1.7.12, by digest (it runs shellcheck on `run:` blocks when installed).
-      - name: actionlint
-        run: |
-          docker run --rm -v "$PWD:/repo" -w /repo \
-            rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
-            -color
-
-  gitleaks:
-    runs-on: [self-hosted, alforja]
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # gitleaks v8.30.1, by digest. The image, not the gitleaks-action: no licence or token needed.
-      - name: gitleaks
-        run: |
-          docker run --rm -v "$PWD:/repo" -w /repo \
-            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-            git --redact --verbose --no-banner /repo

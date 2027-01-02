@@ -30,7 +30,7 @@ project: it can be removed this week (§6a). Recommended path in §7.
 ### Non-goals (MVP)
 - Multi-user / sharing / families. Single owner; the server may support several accounts later but MVP has one.
 - Push notification approvals, WebAuthn/passkeys, password manager features.
-- Play Store, Google services (no FCM). F-Droid only, like the other Ultimate apps.
+- Google services (no FCM), also in the version of Google Play.
 - iOS, desktop, web clients (later milestones, §5).
 - Server-side code generation (that is 2FAuth's model, and it violates G2).
 

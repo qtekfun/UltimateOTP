@@ -6,7 +6,7 @@ package com.alforjadigital.ultimateotp.core.sync.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// Models of contracts/openapi.yaml (/otp/v1, contract 2.1.0). Unknown fields are ignored.
+// Models of contracts/openapi.yaml (/otp/v1, contract 2.2.0). Unknown fields are ignored.
 
 @Serializable
 data class ServerInfo(
@@ -16,6 +16,13 @@ data class ServerInfo(
     @SerialName("history_retention_days") val historyRetentionDays: Int? = null,
     /** Since 1.2.0: the languages of the server's emails. */
     val languages: List<String> = emptyList(),
+)
+
+/** Since 2.2.0. */
+@Serializable
+data class ServerVersion(
+    val version: String,
+    @SerialName("api_version") val apiVersion: String,
 )
 
 @Serializable

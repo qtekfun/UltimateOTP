@@ -11,7 +11,7 @@ import com.sun.jna.ptr.NativeLongByReference
 
 /**
  * The functions of libsodium that the formats use, one call each. The library is the official one, built by
- * github.com/qtekfun/ultimate-sodium (crypto-format.md §1.3).
+ * github.com/alforjadigital/ultimate-sodium (crypto-format.md §1.3).
  *
  * C reads and writes as many bytes as each function says, whatever the size of the array: every size is checked here
  * before the call. `size_t` is a [NativeLong] (4 bytes on 32-bit phones) and `unsigned long long` a [Long].

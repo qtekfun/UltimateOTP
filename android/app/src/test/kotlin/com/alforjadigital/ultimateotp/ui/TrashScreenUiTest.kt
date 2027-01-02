@@ -5,13 +5,16 @@ package com.alforjadigital.ultimateotp.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.alforjadigital.ultimateotp.R
+import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.core.crypto.Sodium
 import com.alforjadigital.ultimateotp.core.otp.OtpAuthUri
 import com.alforjadigital.ultimateotp.core.sync.history.HistoryRecovery
@@ -54,7 +57,7 @@ class TrashScreenUiTest {
         vault = VaultRepository(db.dao(), InMemorySecretStore())
         backend = FakeBackend()
         runBlocking { vault.create() }
-        model = TrashViewModel(vault, HistoryRecovery(vault, backend.engine, backend.apiFor), testDiagnostics())
+        model = TrashViewModel(vault, HistoryRecovery(vault, backend.engine, backend.apiFor), testDiagnostics(), AuthGate())
     }
 
     @After
@@ -87,6 +90,10 @@ class TrashScreenUiTest {
         host.start(Screen.COVER)
         ui.waitFor("Alpha · u")
         ui.see("Beta · u")
+        rule
+            .onAllNodesWithText(
+                ApplicationProvider.getApplicationContext<Context>().resources.getQuantityString(R.plurals.trash_days_left, 30, 30),
+            ).assertCountEquals(2)
         ui.see(string(R.string.trash_empty_all))
         model.restore(restored.id)
         model.purge(purged.id)

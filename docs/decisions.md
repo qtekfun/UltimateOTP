@@ -55,7 +55,7 @@ Answers of the owner to the product questionnaire. They set the backlog and the 
 15. **Clients: Android only for now.** Desktop, CLI, web and iOS stay out of scope. The crypto and wire formats must keep them possible.
 16. **Codes are visible by default** once the app is unlocked, like Ente Auth. "Hide until tapped" is an optional setting, off by default.
 17. **Identity: green accent, name "UltimateOTP".**
-18. **Distribution: GitHub Releases and F-Droid.** Not Google Play, not IzzyOnDroid.
+18. **Distribution: our own releases, F-Droid and, since December 2026, Google Play** ([google-play.md](google-play.md)). Not IzzyOnDroid.
 19. **Server logging and abuse handling:**
     - Client addresses are anonymised with a salted hash whose salt rotates daily: repeated attempts from one address are visible within a day, the address cannot be recovered or linked across days.
     - Many failed attempts from one client lead to a temporary block with growing back-off (15 min, 1 h, 24 h), and a structured event that CrowdSec can parse.

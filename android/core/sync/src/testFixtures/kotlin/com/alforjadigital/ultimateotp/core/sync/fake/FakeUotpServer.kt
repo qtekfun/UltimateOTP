@@ -50,6 +50,7 @@ import com.alforjadigital.ultimateotp.core.sync.api.RosterDto
 import com.alforjadigital.ultimateotp.core.sync.api.RotateRequest
 import com.alforjadigital.ultimateotp.core.sync.api.SealedVaultKeyDto
 import com.alforjadigital.ultimateotp.core.sync.api.ServerInfo
+import com.alforjadigital.ultimateotp.core.sync.api.ServerVersion
 import com.alforjadigital.ultimateotp.core.sync.api.SessionInfo
 import com.alforjadigital.ultimateotp.core.sync.api.SessionList
 import com.alforjadigital.ultimateotp.core.sync.api.SignupRequest
@@ -298,6 +299,11 @@ class FakeUotpServer(
         return when {
             path == "/otp/v1/server-info" -> {
                 ok(ServerInfo.serializer(), ServerInfo("1.2.0", now, historyRetentionDays = RETENTION_DAYS, languages = listOf("en", "es")))
+            }
+
+            path == "/otp/v1/version" -> {
+                device(r)
+                ok(ServerVersion.serializer(), ServerVersion("0.10.0", "2.2.0"))
             }
 
             path == "/otp/v1/enroll" -> {

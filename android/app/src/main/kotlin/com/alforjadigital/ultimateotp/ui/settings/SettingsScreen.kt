@@ -21,6 +21,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import com.alforjadigital.ultimateotp.util.ThemeMode
 import com.alforjadigital.ultimateotp.util.readAtMost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -116,6 +118,25 @@ class SettingsViewModel
         fun setDynamicColor(on: Boolean) = viewModelScope.launch { appSettings.update { it.copy(dynamicColor = on) } }
 
         fun setGridLayout(on: Boolean) = viewModelScope.launch { appSettings.update { it.copy(gridLayout = on) } }
+
+        fun setCompactCards(on: Boolean) = viewModelScope.launch { appSettings.update { it.copy(compactCards = on) } }
+
+        /** Which release the server runs, asked each time the settings open; null without an account. */
+        val serverVersion = MutableStateFlow<ServerRelease?>(null)
+
+        @Suppress("TooGenericExceptionCaught") // Whatever fails, the row says that the server did not answer.
+        fun askServerVersion() =
+            viewModelScope.launch {
+                serverVersion.value = ServerRelease.Asking
+                serverVersion.value =
+                    try {
+                        sync.engine.serverVersion()?.let { ServerRelease.Known(it) } ?: ServerRelease.Old
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        ServerRelease.Unreachable
+                    }
+            }
 
         fun setSortMode(mode: SortMode) = viewModelScope.launch { appSettings.update { it.copy(sortMode = mode) } }
 
@@ -229,6 +250,10 @@ fun SettingsScreen(
         }
     val saveLog =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(features::saveLog) }
+    val serverRelease by model.serverVersion.collectAsState()
+    LaunchedEffect(syncStatus.account?.serverUrl) {
+        if (syncStatus.account != null) model.askServerVersion()
+    }
     SettingsContent(
         settings = settings,
         statusText = status?.let { statusText(it) },
@@ -248,6 +273,7 @@ fun SettingsScreen(
                 onAmoled = { model.setAmoled(it) },
                 onDynamicColor = { model.setDynamicColor(it) },
                 onGridLayout = { model.setGridLayout(it) },
+                onCompactCards = { model.setCompactCards(it) },
                 onSortMode = { model.setSortMode(it) },
                 onLanguage = { tag ->
                     language = tag
@@ -279,6 +305,7 @@ fun SettingsScreen(
         autofillEnabled = features.autofillEnabled(),
         sync = syncStatus.indicator(),
         server = syncStatus.account?.serverUrl,
+        serverRelease = serverRelease.takeIf { syncStatus.account != null },
     )
     if (askExportPassword) {
         PasswordDialog(

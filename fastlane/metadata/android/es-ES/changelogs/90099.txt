@@ -1,0 +1,1 @@
+Primera versión publicada desde nuestro servidor, ya sin candidatas. Reúne sus cambios: limpiar duplicados, la app siempre pide desbloquear, la libsodium oficial y el nuevo nombre de paquete.

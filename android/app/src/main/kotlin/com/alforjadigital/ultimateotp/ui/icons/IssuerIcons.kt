@@ -3,24 +3,13 @@
 
 package com.alforjadigital.ultimateotp.ui.icons
 
-import androidx.annotation.DrawableRes
 import java.text.Normalizer
 import java.util.Locale
 
-/** A bundled brand icon: a vector drawable resource, the brand colour (0xRRGGBB) and the brand's name. */
-internal data class IssuerIcon(
-    @DrawableRes val drawable: Int,
-    val brand: Int,
-    val title: String,
-)
-
 /** What to draw for an account: a brand icon, or a coloured letter. */
 sealed interface IssuerVisual {
-    /** [brand] is 0xRRGGBB. */
     data class Brand(
-        @DrawableRes val drawable: Int,
-        val brand: Int,
-        val title: String,
+        val icon: PackIcon,
     ) : IssuerVisual
 
     /** [argb] is a stable colour derived from the name; [brand] is true when it is the brand's own. */
@@ -36,9 +25,10 @@ sealed interface IssuerVisual {
  * `GitHub`, `github.com`, `GitHub Inc.` and `accounts.github.com` are the same issuer.
  */
 object IssuerIcons {
-    /** Simple Icons slugs a name resolves to when it differs from the slug itself (keys are squashed names). */
+    /** Keys of the icon pack a name resolves to when it differs from the slug itself (keys are squashed names). */
     private val ALIASES: Map<String, String> =
         mapOf(
+            "aws" to "amazonwebservices",
             "twitter" to "x",
             "xcorp" to "x",
             "meta" to "facebook",
@@ -98,60 +88,56 @@ object IssuerIcons {
             "googleauthenticator" to "google",
             "stripedashboard" to "stripe",
             "enteauth" to "ente",
+            "azure" to "microsoftazure",
+            "cryptocom" to "crypto",
+            "booking" to "bookingdotcom",
+            "nintendo" to "nintendoaccount",
+            "onepassword" to "1password",
         )
 
-    /** Brands Simple Icons no longer ships: a letter on the brand's colour (0xRRGGBB) instead of the mark. */
+    /** Brands missing from the pack: a letter on the brand's colour (0xRRGGBB) instead of the mark. */
     private val BRAND_ONLY: Map<String, Pair<String, Int>> =
         mapOf(
             "microsoft" to ("M" to 0x0078D4),
-            "outlook" to ("O" to 0x0078D4),
-            "hotmail" to ("H" to 0x0078D4),
             "live" to ("L" to 0x0078D4),
             "office365" to ("O" to 0xD83B01),
-            "azure" to ("A" to 0x0078D4),
-            "microsoftazure" to ("A" to 0x0078D4),
-            "onedrive" to ("O" to 0x0078D4),
-            "xbox" to ("X" to 0x107C10),
-            "amazon" to ("a" to 0xFF9900),
-            "aws" to ("A" to 0xFF9900),
-            "amazonwebservices" to ("A" to 0xFF9900),
-            "linkedin" to ("in" to 0x0A66C2),
-            "slack" to ("S" to 0x4A154B),
-            "skype" to ("S" to 0x00AFF0),
-            "heroku" to ("H" to 0x430098),
-            "salesforce" to ("S" to 0x00A1E0),
             "oracle" to ("O" to 0xF80000),
             "ibm" to ("I" to 0x1F70C1),
-            "adobe" to ("A" to 0xFA0F00),
-            "yahoo" to ("Y" to 0x6001D2),
-            "openai" to ("O" to 0x10A37F),
-            "chatgpt" to ("C" to 0x10A37F),
-            "kraken" to ("K" to 0x7132F5),
-            "bitstamp" to ("B" to 0x009F4D),
-            "bitfinex" to ("B" to 0x16B157),
-            "bybit" to ("B" to 0xF7A600),
-            "gemini" to ("G" to 0x00DCFA),
             "ledger" to ("L" to 0x000000),
-            "metamask" to ("M" to 0xF6851B),
-            "cryptocom" to ("C" to 0x002D74),
-            "linode" to ("L" to 0x00A95C),
-            "akamai" to ("A" to 0x0096D6),
-            "fastmail" to ("F" to 0x0067B9),
-            "twilio" to ("T" to 0xF22F46),
-            "sendgrid" to ("S" to 0x1A82E2),
-            "docusign" to ("D" to 0xFFCC22),
+            "debian" to ("D" to 0xA81D33),
+            "fedora" to ("F" to 0x51A2DA),
+            "jenkins" to ("J" to 0xD24939),
+            "keycloak" to ("K" to 0x4D4D4D),
             "authy" to ("A" to 0xEC1C24),
             "duo" to ("D" to 0x6BBE4B),
             "canva" to ("C" to 0x00C4CC),
-            "booking" to ("B" to 0x003B95),
-            "walmart" to ("W" to 0x0071CE),
-            "nintendo" to ("N" to 0xE60012),
             "minecraft" to ("M" to 0x62B47A),
-            "onepassword" to ("1" to 0x0572EC),
-            "ivpn" to ("I" to 0x3F6EDD),
-            "windscribe" to ("W" to 0x1A2E4B),
-            "pcloud" to ("p" to 0x17BED0),
         )
+
+    /**
+     * The services people have codes for most often. Only these match by the first word of a longer name or by a
+     * subdomain: with the whole pack, `Mercury Dental Clinic` or `mail.example.org` would get somebody else's logo.
+     */
+    private val WELL_KNOWN: Set<String> =
+        """
+        1password adobe airbnb airtable aliexpress amazon anthropic apple archlinux asana atlassian auth0 authentik autodesk
+        backblaze battledotnet behance binance bitbucket bitstamp bitwarden blockchaindotcom brave bybit chatgpt circleci
+        cloudflare codeberg coinbase confluence cpanel dashlane datadog digitalocean discord docker docusign dribbble dropbox
+        duckduckgo duolingo ebay ente epicgames etsy evernote expressvpn facebook fastmail figma firefox gandi gemini gitea
+        github gitlab godaddy gogdotcom google googlechrome googlecloud googledrive gradle hackerone hackthebox heroku hetzner
+        hostinger hubspot huggingface humblebundle icloud ifttt ikea instagram intercom ionos itchdotio jetbrains jira kaggle
+        keepassxc keeper kraken kucoin lastpass linkedin linode mailchimp mailgun mastodon medium mega metamask miro monzo
+        mozilla mullvad n26 namecheap netflix netlify nextcloud nordvpn notion npm nuget okta okx onedrive openai openvpn
+        opera outlook ovh packagist pagerduty paypal pinterest playstation porkbun privateinternetaccess proton protonmail
+        protonvpn proxmox pypi qnap railway reddit redhat revolut riotgames robinhood roblox rubygems salesforce scaleway
+        sentry shopify signal slack snapchat snyk sourcehut spotify squarespace stackexchange stackoverflow steam stripe
+        surfshark synology tailscale telegram thunderbird tiktok trello trezor truenas tryhackme tumblr tuta twilio twitch
+        uber ubisoft ubuntu unity vercel vultr webflow whatsapp wikipedia wireguard wise wix wordpress x xbox yahoo yarn
+        youtube zapier zendesk zerotier zoho zoom
+        """.split(Regex("\\s+"))
+            .filter {
+                it.isNotEmpty()
+            }.toSet() + ALIASES.keys + BRAND_ONLY.keys
 
     private val SUFFIX_WORDS =
         setOf("inc", "llc", "ltd", "limited", "corp", "corporation", "gmbh", "co", "company", "sa", "ab", "ag", "plc", "bv", "oy", "sas")
@@ -165,7 +151,7 @@ object IssuerIcons {
         return decomposed.filter { it.isLetterOrDigit() }.lowercase(Locale.ROOT)
     }
 
-    /** The key a name resolves to (a Simple Icons slug or a brand-only key), or null if unknown. */
+    /** The key a name resolves to (of the icon pack or a brand-only one), or null if unknown. */
     fun keyFor(name: String): String? {
         val cleaned = name.trim().lowercase(Locale.ROOT)
         val words =
@@ -173,29 +159,31 @@ object IssuerIcons {
                 .replace(Regex("\\(.*?\\)"), " ")
                 .split(Regex("[^\\p{L}\\p{N}]+"))
                 .filter { it.isNotEmpty() && it !in SUFFIX_WORDS }
-        val first = words.firstOrNull()?.takeIf { words.size > 1 && it.length >= MIN_FIRST_WORD }
-        // Most specific first: the service label of a domain, the whole name, then its first word.
-        return sequence {
-            domainCandidates(cleaned).forEach { yield(squash(it)) }
-            yield(words.joinToString(""))
-            first?.let { yield(squash(it)) }
-        }.firstNotNullOfOrNull { resolveKey(it) }
+        // Most specific first: the domain, the whole name, then its first words.
+        return domainKey(cleaned)
+            ?: resolve(words.joinToString(""))
+            ?: (words.size - 1 downTo 2).firstNotNullOfOrNull { resolve(words.take(it).joinToString("")) }
+            ?: words.firstOrNull()?.takeIf { words.size > 1 && it.length >= MIN_FIRST_WORD }?.let { wellKnown(squash(it)) }
     }
 
-    private fun domainCandidates(cleaned: String): List<String> {
-        if (!DOMAIN.matches(cleaned)) return emptyList()
-        val labels = cleaned.split('.').dropLast(1).toMutableList()
+    /** `accounts.google.com`: the domain or one above it, then its own label, then the other labels. */
+    private fun domainKey(cleaned: String): String? {
+        if (!DOMAIN.matches(cleaned)) return null
+        val parts = cleaned.split('.')
+        val labels = parts.dropLast(1).toMutableList()
         while (labels.size > 1 && labels.last() in SECOND_LEVEL) labels.removeAt(labels.lastIndex)
-        return labels.asReversed()
+        return (0..parts.size - 2).firstNotNullOfOrNull { IconPack.find(parts.drop(it).joinToString("."))?.key }
+            ?: labels.last().takeIf { it.length > 1 }?.let { resolve(squash(it)) }
+            ?: labels.dropLast(1).asReversed().firstNotNullOfOrNull { wellKnown(squash(it)) }
     }
 
-    private fun resolveKey(squashed: String): String? =
+    private fun wellKnown(squashed: String): String? = if (squashed in WELL_KNOWN) resolve(squashed) else null
+
+    private fun resolve(squashed: String): String? =
         when {
             squashed.isEmpty() -> null
             squashed in ALIASES -> ALIASES.getValue(squashed)
-            squashed in SIMPLE_ICONS -> squashed
-            squashed in BRAND_ONLY -> squashed
-            else -> null
+            else -> IconPack.find(squashed)?.key ?: squashed.takeIf { it in BRAND_ONLY }
         }
 
     /**
@@ -208,26 +196,34 @@ object IssuerIcons {
         iconKey: String? = null,
     ): IssuerVisual {
         val key =
-            iconKey?.let { keyFor(it) }
+            iconKey?.let { IconPack.find(it)?.key ?: keyFor(it) }
                 ?: keyFor(issuer)
                 ?: label.substringBefore(':', "").takeIf { it.isNotBlank() }?.let { keyFor(it) }
-        val brand = key?.let { SIMPLE_ICONS[it] }
+        val brand = key?.let { IconPack.find(it) }
         val brandOnly = key?.let { BRAND_ONLY[it] }
         val name = issuer.ifBlank { label }.trim()
         return when {
-            brand != null -> IssuerVisual.Brand(brand.drawable, brand.brand, brand.title)
+            brand != null -> IssuerVisual.Brand(brand)
             brandOnly != null -> IssuerVisual.Letter(brandOnly.first, 0xFF000000.toInt() or brandOnly.second, brand = true)
             else -> IssuerVisual.Letter(initial(name), letterColor(name))
         }
     }
 
-    /** The bundled logos whose name contains [query] (key and name), by name; all of them for a blank one. */
+    /**
+     * The bundled logos whose name contains [query] (key and name), the ones that start with it first; for a
+     * blank one, the best known.
+     */
     fun search(query: String): List<Pair<String, String>> {
         val wanted = squash(query)
-        return SIMPLE_ICONS
-            .filter { (key, icon) -> wanted in key || wanted in squash(icon.title) }
-            .map { (key, icon) -> key to icon.title }
-            .sortedBy { it.second.lowercase(Locale.ROOT) }
+        val found =
+            if (wanted.isEmpty()) {
+                WELL_KNOWN.mapNotNull { IconPack.find(it) }.distinct().sortedBy { it.title.lowercase(Locale.ROOT) }
+            } else {
+                IconPack.icons
+                    .filter { icon -> wanted in icon.key || wanted in squash(icon.title) }
+                    .sortedBy { !it.key.startsWith(wanted) }
+            }
+        return found.map { it.key to it.title }
     }
 
     /** First letter or digit of [name], upper-cased; `?` for an empty name. */

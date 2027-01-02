@@ -15,7 +15,7 @@ from openapi_spec_validator import validate
 
 from tests.client import Device, new_item_id, seal_for
 from tests.conftest import Bootstrapped, Server, second_device
-from ultimateotp import API_VERSION, b64, routes, signing
+from ultimateotp import API_VERSION, __version__, b64, routes, signing
 
 CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml"
 SPEC: dict[str, Any] = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
@@ -71,6 +71,9 @@ def test_responses_validate(server: Server, lan: TestClient, bootstrapped: Boots
     check(lan.get("/otp/v1/server-info").json(), "ServerInfo")
     check(a.get("/otp/v1/account/keys").json(), "AccountKeys")
     check(a.get("/otp/v1/devices").json(), "DeviceList")
+    running = a.get("/otp/v1/version").json()
+    check(running, "ServerVersion")
+    assert running == {"version": __version__, "api_version": API_VERSION}
     check(a.post("/otp/v1/enrollment-tokens").json(), "EnrollmentToken")
     item = new_item_id()
     check(a.commit(vault, {item: {"issuer": "x"}}).json(), "VaultHead")

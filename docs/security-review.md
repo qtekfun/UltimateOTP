@@ -98,7 +98,7 @@ and `server/uv.lock` at the time of writing.
 | Component | Version | Role | Licence | Native code |
 |---|---|---|---|---|
 | libsodium | 1.0.23, from the source its author signed, built by `qtekfun/ultimate-sodium` | all primitives above | ISC | yes, built by our own workflow |
-| JNA (`net.java.dev.jna:jna`) | 5.19.1 | calls libsodium | Apache-2.0 or LGPL-2.1+ | `libjnidispatch.so` (ABIs armeabi, mips and mips64 are excluded in `app/build.gradle.kts`) |
+| JNA (`net.java.dev.jna:jna`) | 5.19.1 | calls libsodium | Apache-2.0 or LGPL-2.1+ | `libjnidispatch.so` (only arm64-v8a and x86_64, set in `app/build.gradle.kts`) |
 | ZXing core | 3.5.4 | QR decoding | Apache-2.0 | no |
 | CameraX | 1.6.2 | camera frames | Apache-2.0 | no |
 | Room (androidx.room3) | 3.0.3 | local database of ciphertext | Apache-2.0 | no |

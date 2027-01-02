@@ -31,7 +31,7 @@ read). Callers also pass counts and kinds, not content. Redaction is tested in
 The release build is minified by R8, so frames look like `at a.b.c.d(r8-map-id-1a2b….java:7)`.
 
 1. The header's `r8 map id` and the frame's `r8-map-id-…` are the same value: they name the
-   `mapping.txt` of that build. A GitHub release keeps the `mapping.txt` of its tag (see
+   `mapping.txt` of that build. A release keeps the `mapping.txt` of its tag (see
    RELEASING.md); the id is in its first lines as `# pg_map_id: …`. If the header says "obfuscated, id
    not embedded", match by version code instead.
 2. De-obfuscate with R8's retrace: `retrace mapping.txt trace.txt` (command line tools /

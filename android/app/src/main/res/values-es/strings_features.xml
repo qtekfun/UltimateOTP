@@ -32,6 +32,12 @@
 
     <!-- Papelera -->
     <string name="trash_empty">La papelera está vacía. Las cuentas eliminadas se conservan aquí 30 días.</string>
+    <string name="trash_help">Las cuentas se conservan aquí 30 días y después se eliminan del todo.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">Se elimina del todo en %1$d día</item>
+        <item quantity="many">Se elimina del todo en %1$d días</item>
+        <item quantity="other">Se elimina del todo en %1$d días</item>
+    </plurals>
     <string name="trash_restore">Restaurar</string>
     <string name="trash_delete_forever">Eliminar para siempre</string>
     <string name="trash_empty_all">Vaciar papelera</string>

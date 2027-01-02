@@ -7,33 +7,36 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-/** Release signing from the environment (CI secrets); without it the release APK is unsigned. */
-val releaseKeystore: String? = providers.environmentVariable("UOTP_KEYSTORE_FILE").orNull
+/**
+ * The app version lives in one place, `appVersion` in gradle.properties (SemVer). The version code
+ * is derived from it: (MAJOR*10000 + MINOR*100 + PATCH) * 100 + 99, as in the other apps.
+ */
+val appVersion = providers.gradleProperty("appVersion").get()
+
+fun versionCodeOf(version: String): Int {
+    val match =
+        Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(version)
+            ?: error("appVersion must be MAJOR.MINOR.PATCH: $version")
+    val (major, minor, patch) = match.destructured.toList().map { it.toInt() }
+    require(minor < 100 && patch < 100)
+    return (major * 10_000 + minor * 100 + patch) * 100 + 99
+}
 
 android {
     namespace = "com.alforjadigital.ultimateotp"
 
     defaultConfig {
         applicationId = "com.alforjadigital.ultimateotp"
-        versionCode = 17
-        versionName = "0.9.0-rc.4"
+        versionCode = versionCodeOf(appVersion)
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    signingConfigs {
-        if (releaseKeystore != null) {
-            create("release") {
-                storeFile = file(releaseKeystore)
-                storePassword = providers.environmentVariable("UOTP_KEYSTORE_PASSWORD").orNull
-                keyAlias = providers.environmentVariable("UOTP_KEY_ALIAS").orNull
-                keyPassword = providers.environmentVariable("UOTP_KEY_PASSWORD").orNull
-            }
-        }
+        // 64-bit only: a 32-bit process cannot always find the 1 GiB in one piece that Argon2id needs (docs/testing.md).
+        ndk.abiFilters += listOf("arm64-v8a", "x86_64")
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release")
+            // Never signed by Gradle: the release workflow signs in a job of its own.
             // The git commit is not part of the APK: a build from a source tarball must match.
             vcsInfo.include = false
             isMinifyEnabled = true
@@ -70,8 +73,6 @@ android {
         // The JNA AAR and the libsodium AAR both carry native libraries; keep them uncompressed
         // and page-aligned (16 KB devices).
         jniLibs.useLegacyPackaging = false
-        // JNA still ships ABIs Android dropped long ago.
-        jniLibs.excludes += listOf("lib/armeabi/**", "lib/mips/**", "lib/mips64/**")
         // Reproducible builds: without this AGP strips the prebuilt libraries with the NDK it finds in
         // the SDK, so the APK depends on whether an NDK is installed and on its version (a build
         // machine without one keeps the symbols). Packaging them as they come makes the APK the

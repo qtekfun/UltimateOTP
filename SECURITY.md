@@ -14,10 +14,8 @@ conditions for calling it 1.0 are in section 9 there.
 
 ## Reporting a vulnerability
 
-Please report privately through GitHub's private vulnerability reporting: on the repository page, go to
-**Security**, then **Report a vulnerability**
-(<https://github.com/qtekfun/UltimateOTP/security/advisories/new>). Do not open a public issue or a pull
-request for a vulnerability.
+Please report privately, to the address at <https://alforjadigital.com>. Do not open a public issue or a
+pull request for a vulnerability.
 
 Useful in a report: the affected component (Android app, server, crypto format, contract), the version or
 commit, what an attacker needs (network position, a stolen phone, a server dump, a malicious server), and

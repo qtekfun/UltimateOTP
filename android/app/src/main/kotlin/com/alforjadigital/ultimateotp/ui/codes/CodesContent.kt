@@ -165,7 +165,9 @@ fun CodesContent(
             if (items.isNotEmpty()) AddMenu(ui.addMenu, on)
         },
     ) { padding ->
-        val filtered = filterItems(items, ui.query, ui.tag)
+        // A tag nobody has any more has no chip either: it would hide every account with no way back.
+        val shown = ui.copy(tag = ui.tag?.takeIf { it in allTags(items) })
+        val filtered = filterItems(items, shown.query, shown.tag)
         when {
             items.isEmpty() -> {
                 EmptyCodes(
@@ -175,11 +177,11 @@ fun CodesContent(
             }
 
             widthClass == WidthClass.EXPANDED -> {
-                TwoPane(items, filtered, now, ui, on, padding, gridState)
+                TwoPane(items, filtered, now, shown, on, padding, gridState)
             }
 
             else -> {
-                CodesGrid(items, filtered, now, ui, on, padding, gridState, widthClass, Modifier.fillMaxSize())
+                CodesGrid(items, filtered, now, shown, on, padding, gridState, widthClass, Modifier.fillMaxSize())
             }
         }
         if (ui.addMenu) MenuScrim { on.onAddMenu(false) }
@@ -492,6 +494,7 @@ private fun CodesGrid(
         }
     // One column of rows is one block, as in the other apps; several columns stay separate cards.
     val block = !ui.grid && widthClass == WidthClass.COMPACT
+    val gap = if (ui.compact) Space.Sm else Space.Md
     val tags = remember(items) { allTags(items) }
     val filtering = ui.query.isNotBlank() || ui.tag != null
     val pinnedTitle = stringResource(R.string.section_pinned)
@@ -512,8 +515,8 @@ private fun CodesGrid(
                 top = padding.calculateTopPadding() + Space.Sm,
                 bottom = padding.calculateBottomPadding() + FabClearance,
             ),
-        horizontalArrangement = Arrangement.spacedBy(Space.Md),
-        verticalArrangement = Arrangement.spacedBy(if (block) SegmentGap else Space.Md),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(if (block) SegmentGap else gap),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
             Box(Modifier.padding(bottom = if (block) Space.Sm else 0.dp)) { FilterRow(tags, ui.tag, ui.grid, filtered.size, filtering, on) }
@@ -559,7 +562,11 @@ private fun LazyGridScope.cards(
         CodeCard(
             item = item,
             now = now,
-            compact = ui.grid,
+            size =
+                when {
+                    ui.grid -> if (ui.compact) CardSize.SMALL_TILE else CardSize.TILE
+                    else -> if (ui.compact) CardSize.SMALL_ROW else CardSize.ROW
+                },
             shape = if (block) segmentShape(index, list.size) else MaterialTheme.shapes.large,
             clearsAfter = ui.clearsAfter,
             selected = item.id == ui.selectedId,

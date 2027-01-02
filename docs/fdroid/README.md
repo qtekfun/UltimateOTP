@@ -27,7 +27,7 @@ Nothing here was pushed to the local fdroiddata clone or to GitLab.
 | `ndk` | not set | No native code is compiled; the native libraries come prebuilt from Maven (below). |
 | `prebuild`, `srclibs` | none | Nothing has to be generated or fetched before the build. |
 | `AutoUpdateMode: Version` | | New tags become builds without editing the recipe. |
-| `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$` | | Tags are `vX.Y.Z` or `vX.Y.Z-rc.N`, like the release workflow. `versionName` and `versionCode` are read from `android/app/build.gradle.kts` at the tag. |
+| `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$` | | Tags are `vX.Y.Z`, like the release workflow. The version is `appVersion` in `android/gradle.properties` and the version code comes from it, so the recipe needs `UpdateCheckData` before it is sent, as in our other apps. |
 
 The Gradle version is taken from `android/gradle/wrapper/gradle-wrapper.properties` (9.8.1); F-Droid's
 `gradlew-fdroid` verifies the download against its own checksum list or the Gradle transparency log.
@@ -56,7 +56,7 @@ compiled by this project or by F-Droid:
 
 | File | In | Source | Licence | Checked |
 |---|---|---|---|---|
-| `lib/<abi>/libsodium.so` (arm64-v8a, armeabi-v7a, x86, x86_64) | `com.qtekfun.sodium:sodium-android` AAR, from the releases of [ultimate-sodium](https://github.com/qtekfun/ultimate-sodium) | [jedisct1/libsodium](https://github.com/jedisct1/libsodium), the release its author signed, built with its `dist-build` scripts | ISC | the recipe can build it from the same source; GitHub is not one of the repositories F-Droid trusts |
+| `lib/<abi>/libsodium.so` (arm64-v8a, x86_64) | `com.qtekfun.sodium:sodium-android` AAR, from the releases of [ultimate-sodium](https://github.com/alforjadigital/ultimate-sodium) | [jedisct1/libsodium](https://github.com/jedisct1/libsodium), the release its author signed, built with its `dist-build` scripts | ISC | the recipe can build it from the same source; GitHub is not one of the repositories F-Droid trusts |
 | `lib/<abi>/libjnidispatch.so` | `net.java.dev.jna:jna:5.19.1` AAR | [java-native-access/jna](https://github.com/java-native-access/jna) `native/` | Apache-2.0 or LGPL-2.1+ | |
 
 ### What F-Droid's policy requires
@@ -87,7 +87,7 @@ extra signing blocks) reports none (see Validation).
    1.0.20 and a `prebuild` step running `dist-build/android-*.sh` (needs `ndk:`), then replace the `.so`
    files of the AAR (for example by a local Maven repository or `jniLibs` override that wins over the
    AAR's, which needs a small change in `app/build.gradle.kts`). It changes the APK compared with the one
-   the GitHub workflow builds, unless the workflow does the same, so the two builds must be changed in
+   our release workflow builds, unless the workflow does the same, so the two builds must be changed in
    lockstep. Likely only worthwhile if F-Droid asks. Same for JNA, which has its own native build in its repository.
 3. **Replace the bindings** by libsodium built in-tree with the NDK and a small JNI layer. Largest
    change, touches the crypto module; out of scope for release preparation.

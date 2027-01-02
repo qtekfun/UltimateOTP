@@ -13,6 +13,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.alforjadigital.ultimateotp.R
+import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.core.crypto.Sodium
 import com.alforjadigital.ultimateotp.core.otp.OtpAuthUri
 import com.alforjadigital.ultimateotp.core.vault.VaultRepository
@@ -51,7 +52,7 @@ class DuplicatesScreenUiTest {
         db = Room.inMemoryDatabaseBuilder<VaultDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
         vault = VaultRepository(db.dao(), InMemorySecretStore())
         runBlocking { vault.create() }
-        model = DuplicatesViewModel(vault)
+        model = DuplicatesViewModel(vault, AuthGate())
     }
 
     @After

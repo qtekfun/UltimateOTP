@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_the_server_has_the_version_of_the_release() -> None:
-    gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
-    released = re.search(r'^ *versionName = "([^"]+)"', gradle, re.MULTILINE)
+    gradle = (ROOT / "android/gradle.properties").read_text(encoding="utf-8")
+    released = re.search(r"^appVersion=(.+)$", gradle, re.MULTILINE)
     assert released is not None
     assert __version__ == released[1]
 

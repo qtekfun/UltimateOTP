@@ -12,6 +12,7 @@
     <string name="unlock">Desbloquear</string>
     <string name="unlock_title">Desbloquear UltimateOTP</string>
     <string name="unlock_subtitle">Usa tu huella, tu rostro o el bloqueo de pantalla</string>
+    <string name="delete_auth_title">Confirma el borrado</string>
     <string name="settings">Ajustes</string>
     <string name="add_account">Añadir cuenta</string>
     <string name="edit_account">Editar cuenta</string>
@@ -38,7 +39,7 @@
     <string name="save">Guardar</string>
     <string name="delete">Eliminar</string>
     <string name="delete_title">¿Eliminar esta cuenta?</string>
-    <string name="delete_body">Asegúrate de haber desactivado la verificación en dos pasos del servicio o de tener otra forma de entrar. Los dispositivos sincronizados también la eliminan.</string>
+    <string name="delete_body">Asegúrate de haber desactivado la verificación en dos pasos del servicio o de tener otra forma de entrar. Se queda 30 días en la papelera, también en tus dispositivos sincronizados, y después se elimina del todo.</string>
     <string name="cancel">Cancelar</string>
     <string name="ok">Aceptar</string>
     <string name="section_security">Seguridad</string>
@@ -279,7 +280,9 @@
     <string name="dynamic_color_title">Color dinámico</string>
     <string name="dynamic_color_body">Toma los colores de tu fondo de pantalla (Android 12 o posterior)</string>
     <string name="grid_title">Códigos en cuadrícula</string>
-    <string name="grid_body">Tarjetas compactas, dos o más por fila</string>
+    <string name="grid_body">Dos o más cuentas por fila</string>
+    <string name="compact_title">Tarjetas compactas</string>
+    <string name="compact_body">Más pequeñas, para ver más cuentas a la vez</string>
     <string name="sync_open_body">Cuenta, dirección del servidor y dispositivos vinculados</string>
     <string name="export_encrypted_body">Un archivo .uotp protegido con contraseña</string>
     <string name="export_plain_body">Todas las claves en texto claro, para pasar a otra app</string>
@@ -299,7 +302,11 @@
     <string name="about_license_title">Software libre</string>
     <string name="about_license_body">GPL-3.0-or-later. Sin anuncios ni analíticas.</string>
     <string name="about_icons_title">Iconos de marcas</string>
-    <string name="about_icons_body">Simple Icons (CC0 1.0). Los logotipos pertenecen a sus propietarios.</string>
+    <string name="about_icons_body">Simple Icons y 2fa.directory. Los logotipos pertenecen a sus propietarios. Toca para ver las licencias.</string>
+    <string name="about_server_title">Servidor</string>
+    <string name="about_server_asking">Consultando su versión…</string>
+    <string name="about_server_old">Anterior a la 0.10.0: actualízalo para ver su versión</string>
+    <string name="about_server_unreachable">No se pudo consultar su versión</string>
 
     <!-- Sessions and sync -->
     <string name="sessions_body">Teléfonos y tabletas con la sesión iniciada en tu cuenta</string>
@@ -349,4 +356,5 @@
     <string name="icon_search">Buscar en los logos incluidos</string>
     <string name="icon_none">Ningún logo incluido tiene ese nombre. Puedes elegir una imagen.</string>
     <string name="icon_unreadable">No se ha podido leer esa imagen. Prueba con otra.</string>
+    <string name="source_code">Código fuente</string>
 </resources>

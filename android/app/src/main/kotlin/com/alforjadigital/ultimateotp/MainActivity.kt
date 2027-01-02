@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.alforjadigital.ultimateotp.auth.AuthReason
 import com.alforjadigital.ultimateotp.ui.AppRoot
 import com.alforjadigital.ultimateotp.ui.theme.UotpTheme
 import com.alforjadigital.ultimateotp.ui.theme.isDark
@@ -83,6 +84,7 @@ class MainActivity : FragmentActivity() {
 
     /** The app lock: biometrics or the device credential, which also unlocks the Keystore key. */
     private fun authenticate(
+        reason: AuthReason,
         onSuccess: () -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -95,7 +97,7 @@ class MainActivity : FragmentActivity() {
         val info =
             BiometricPrompt.PromptInfo
                 .Builder()
-                .setTitle(getString(R.string.unlock_title))
+                .setTitle(getString(if (reason == AuthReason.DELETE) R.string.delete_auth_title else R.string.unlock_title))
                 .setSubtitle(getString(R.string.unlock_subtitle))
                 .setAllowedAuthenticators(authenticators)
                 .build()

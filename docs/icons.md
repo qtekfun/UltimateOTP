@@ -1,16 +1,28 @@
 # Issuer icon pack
 
-The codes list shows the logo of the service next to every account. The logos are a curated set of
-**171 vector drawables** (`android/app/src/main/res/drawable/si_<slug>.xml`) taken from
-[Simple Icons](https://github.com/simple-icons/simple-icons).
+The codes list shows the logo of the service next to every account. The app carries **5,213 logos**, 1,839 of them
+with their own colours (`android/app/src/main/resources/issuer-icons/`, about 2.7 MB compressed).
 
-| | |
-|---|---|
-| Source | https://github.com/simple-icons/simple-icons (npm package `simple-icons`) |
-| Version | 16.35.0 |
-| Licence | CC0 1.0 Universal. No attribution is required; we record it anyway (`NOTICE`). |
-| Trademarks | The marks belong to their owners. They are used only to identify a service, never to suggest endorsement. |
-| Format | Android `VectorDrawable`, 24x24 viewport, one path, black fill; the app tints it. |
+| Source | What | Licence |
+|---|---|---|
+| [Simple Icons](https://github.com/simple-icons/simple-icons), npm package 16.42.0 | one shape, tinted by the app | CC0 1.0 |
+| [2fa.directory](https://github.com/2factorauth/twofactorauth), commit `04cbdd2a85a47086890b6f939be5d3042ca4a822` | the sites with two-factor login, in colour | MIT |
+
+Simple Icons has the logo when both have it. The marks belong to their owners. They are used only to identify a
+service, never to suggest endorsement.
+
+**Licences.** UltimateOTP is sold, so a logo only goes in if its licence allows selling and changing it. Simple Icons notes
+the licence of some logos apart: the builder has the list of accepted ones (`LICENCES`) and leaves the rest out, also
+when they come from 2fa.directory (98 brands, Debian, Fedora, Jenkins and Keycloak among them). The icons of Ente Auth
+are AGPL and are not used. The texts that the licences ask for are in `credits.txt`, and in the app in Settings, About.
+
+**Format.** `index.txt` has a line for each logo: key, name, colour of the tile, kind (`m` one shape, `c` colour) and other
+names and domains. `N.txt` has the drawings of 48 logos, one on each line, read only when one of them is shown:
+- `m`: an SVG path in a 24 x 24 box.
+- `c`: shapes in a 96 x 96 box, separated by `;`, each `paint:rule:path`. The paint is `rrggbb[aa]` or a gradient; the rule is
+  `n` or `e` (fill, non-zero or even-odd) or the width, cap and join of a line. `IconVector.kt` reads it.
+
+The builder draws every logo again from what it wrote and compares it with the original; those that differ stay out (35).
 
 ## How an account finds its icon
 
@@ -22,28 +34,27 @@ The codes list shows the logo of the service next to every account. The logos ar
 2. The issuer, then the label's prefix (`GitHub:me@example.org`).
 3. Names are reduced to lowercase letters and digits after dropping company suffixes
    (`Inc.`, `LLC`, `GmbH`...), so `Github`, `github.com`, `GitHub Inc.` and `accounts.github.com` match.
-   Domains are matched by the service label (`gitlab.mycompany.com` is GitLab).
+   Domains are matched whole first (`aws.amazon.com`), then by the service label (`gitlab.mycompany.com` is GitLab).
+   Only the best known services (`WELL_KNOWN`) match by the first word of a longer name or by a subdomain: with
+   thousands of logos, `Target Practice Club` would get the logo of a shop.
 4. An alias table covers renamed or differently spelled brands (`Twitter` is X, `Meta` is Facebook...).
-5. A few brands are no longer in Simple Icons (Microsoft, Amazon, AWS, Azure, LinkedIn, Slack...).
+5. A few brands have no logo with a good licence (Microsoft, Oracle, IBM, Ledger...).
    They get a letter on the brand colour, not their mark.
 6. Anything else: a letter on one of 12 colours chosen by an FNV-1a hash of the name, so the colour is
    the same on every device and run.
 
-Icons are referenced as `R.drawable.si_*` in the generated `SimpleIcons.kt`, never looked up by name.
-That keeps resource shrinking and R8 correct (0.1.2 crashed on a class-relative resource lookup).
+The files are Java resources read by absolute path, so R8 and resource shrinking keep them as they are.
 
-## Adding an icon
+## Updating the pack
 
-1. Check it exists: `icons/<slug>.svg` in the Simple Icons package.
-2. Add the slug to `SLUGS` in `tools/icons/build_icon_pack.py`.
-3. Download the package and run the script:
+It needs Python with Pillow and NumPy, and `usvg` and `resvg` (https://github.com/linebender/resvg) in the `PATH`.
 
-   ```sh
-   mkdir /tmp/si && cd /tmp/si && npm pack simple-icons@16.35.0 && tar xzf simple-icons-*.tgz
-   python3 -I tools/icons/build_icon_pack.py /tmp/si/package android/app
-   ```
+```sh
+mkdir icons && cd icons
+npm pack simple-icons@16.42.0 && tar xzf simple-icons-*.tgz
+git clone https://github.com/2factorauth/twofactorauth
+cd .. && python3 tools/icons/build_icon_pack.py icons/package icons/twofactorauth android/app
+```
 
-4. If people spell the name differently, add the squashed spellings to `ALIASES` in `IssuerIcons.kt`.
-5. Run `./gradlew :app:testDebugUnitTest`; `IssuerIconsTest` checks every bundled slug resolves to itself.
-
-Never copy artwork that is not CC0 (or equally permissive) into the pack; check the licence first.
+If people spell a name differently, add the squashed spelling to `ALIASES` in `IssuerIcons.kt`. `IssuerIconsTest` reads
+every logo of the pack.

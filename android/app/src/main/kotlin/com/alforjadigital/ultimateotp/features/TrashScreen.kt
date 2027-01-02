@@ -34,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alforjadigital.ultimateotp.R
+import com.alforjadigital.ultimateotp.auth.AuthGate
 import com.alforjadigital.ultimateotp.core.support.diag.DiagnosticsLog
 import com.alforjadigital.ultimateotp.core.sync.history.HistoryRecovery
 import com.alforjadigital.ultimateotp.core.sync.history.RecoverableEntry
@@ -68,6 +70,7 @@ class TrashViewModel
         private val vault: VaultRepository,
         private val history: HistoryRecovery,
         private val diagnostics: DiagnosticsLog,
+        private val gate: AuthGate,
     ) : ViewModel() {
         val trashed: StateFlow<List<VaultItem>> =
             vault.trashed.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
@@ -77,9 +80,9 @@ class TrashViewModel
 
         fun restore(id: UUID) = viewModelScope.launch { vault.restore(id) }
 
-        fun purge(id: UUID) = viewModelScope.launch { vault.purge(id) }
+        fun purge(id: UUID) = viewModelScope.launch { gate.delete(vault.asksToUnlock) { vault.purge(id) } }
 
-        fun emptyTrash() = viewModelScope.launch { vault.emptyTrash() }
+        fun emptyTrash() = viewModelScope.launch { gate.delete(vault.asksToUnlock) { vault.emptyTrash() } }
 
         fun loadServer() =
             viewModelScope.launch {
@@ -137,11 +140,12 @@ fun TrashContent(
     onEmpty: () -> Unit,
     onLoadServer: () -> Unit,
     onRestoreFromServer: (UUID) -> Unit,
+    now: Long = System.currentTimeMillis(),
 ) {
     FlowScaffold(title = stringResource(R.string.trash), onBack = onBack) {
-        if (items.isEmpty()) Callout(stringResource(R.string.trash_empty))
+        Callout(stringResource(if (items.isEmpty()) R.string.trash_empty else R.string.trash_help))
         for (item in items) {
-            TrashRow(item.otp.issuer, item.otp.label, item.icon) {
+            TrashRow(item.otp.issuer, item.otp.label, item.icon, daysLeft(item, now)) {
                 TextButton(onClick = { onRestore(item.id) }) {
                     Icon(Icons.Filled.Restore, contentDescription = null)
                     Text(stringResource(R.string.trash_restore), Modifier.padding(start = Space.Sm))
@@ -187,23 +191,40 @@ fun TrashContent(
     }
 }
 
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+/** Days until the entry is removed for good; the last one counts as one. */
+private fun daysLeft(
+    item: VaultItem,
+    now: Long,
+): Int {
+    val left = item.trashChanged + VaultItem.TRASH_RETENTION_MS - now
+    return ((left + DAY_MS - 1) / DAY_MS).toInt().coerceAtLeast(1)
+}
+
 /** One removed entry: its logo and name, with the actions below. */
 @Composable
 private fun TrashRow(
     issuer: String,
     label: String,
     icon: String?,
+    daysLeft: Int? = null,
     actions: @Composable RowScope.() -> Unit,
 ) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Space.Md), verticalArrangement = Arrangement.spacedBy(Space.Xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Md)) {
                 IssuerAvatar(issuer, label, iconKey = icon, size = 40.dp)
-                Text(
-                    listOf(issuer, label).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(listOf(issuer, label).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleMedium)
+                    if (daysLeft != null) {
+                        Text(
+                            pluralStringResource(R.plurals.trash_days_left, daysLeft, daysLeft),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm), content = actions)
         }

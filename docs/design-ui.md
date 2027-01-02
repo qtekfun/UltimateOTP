@@ -114,8 +114,18 @@ Android 13 the Settings row stores the choice and applies it in `attachBaseConte
 
 ## Icon pack policy
 
-See [icons.md](icons.md): Simple Icons (CC0), vector only, referenced by `R.drawable`, never by a
-name lookup; unknown names get a stable coloured letter.
+See [icons.md](icons.md): Simple Icons (CC0) and 2fa.directory (MIT), vector only, and only with licences that allow
+selling the app; unknown names get a stable coloured letter.
+
+## Compact cards
+
+Settings, Appearance. In the list each account is one line (name on the left; code, next code and ring on the right);
+in the grid the tiles are smaller. From a font scale of 1.5 the line does not fit and the small tile is used.
+
+## Deletions
+
+Every deletion (an entry, from the trash, duplicates, the account) asks for the fingerprint or the screen lock again,
+however recent the last time is: `AuthGate.delete`.
 
 ## Screenshots
 

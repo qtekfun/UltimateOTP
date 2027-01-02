@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: UltimateOTP sync API
-  version: 2.1.0
+  version: 2.2.0
   license:
     name: GPL-3.0-or-later
     identifier: GPL-3.0-or-later
@@ -16,6 +16,8 @@ info:
     added, never renamed or removed, and clients must ignore unknown response fields, unknown SSE event
     types and unknown values of `enrolled_via`. 2.0.0 is the one exception: it breaks 1.x and keeps `/otp/v1`,
     because no 1.x server was in use when it was made.
+
+    Changes in 2.2.0 (additive): `GET /version` tells the devices of an account which release the server runs.
 
     Changes in 2.1.0 (security review). Only `POST /vault/rotate` asks for more than before, so a 2.0.0 app
     keeps syncing but cannot rotate:
@@ -218,6 +220,19 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ServerInfo'}
+
+  /otp/v1/version:
+    get:
+      tags: [meta]
+      operationId: getServerVersion
+      summary: The release the server runs, only for the devices of an account
+      responses:
+        '200':
+          description: Server version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServerVersion'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
 
   /otp/v1/enroll:
     post:
@@ -1202,6 +1217,13 @@ components:
           type: array
           items: {type: string}
           description: 'Languages of the emails the server can write (`en` is the fallback). Since 1.2.0.'
+
+    ServerVersion:
+      type: object
+      required: [version, api_version]
+      properties:
+        version: {type: string, example: 0.10.0}
+        api_version: {type: string, example: 2.2.0}
 
     Health:
       type: object

@@ -1,0 +1,1 @@
+First version for Google Play. The app does not change.

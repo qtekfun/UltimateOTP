@@ -30,11 +30,14 @@ import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.CopyAll
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DensitySmall
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -55,17 +59,20 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -84,6 +91,7 @@ import com.alforjadigital.ultimateotp.ui.components.UotpLogo
 import com.alforjadigital.ultimateotp.ui.components.WidthClass
 import com.alforjadigital.ultimateotp.ui.components.currentWidthClass
 import com.alforjadigital.ultimateotp.ui.components.segment
+import com.alforjadigital.ultimateotp.ui.icons.IconPack
 import com.alforjadigital.ultimateotp.ui.theme.ContentMaxWidth
 import com.alforjadigital.ultimateotp.ui.theme.Space
 import com.alforjadigital.ultimateotp.util.AppLanguage
@@ -104,6 +112,7 @@ data class SettingsActions(
     val onAmoled: (Boolean) -> Unit = {},
     val onDynamicColor: (Boolean) -> Unit = {},
     val onGridLayout: (Boolean) -> Unit = {},
+    val onCompactCards: (Boolean) -> Unit = {},
     val onSortMode: (SortMode) -> Unit = {},
     val onLanguage: (String) -> Unit = {},
     val onExportEncrypted: () -> Unit = {},
@@ -118,6 +127,20 @@ data class SettingsActions(
     val onSaveLog: () -> Unit = {},
     val onClearLog: () -> Unit = {},
 )
+
+/** What is known of the release of the server. */
+sealed interface ServerRelease {
+    data object Asking : ServerRelease
+
+    data class Known(
+        val version: String,
+    ) : ServerRelease
+
+    /** It answers, but it is from before it could say its version. */
+    data object Old : ServerRelease
+
+    data object Unreachable : ServerRelease
+}
 
 private const val LOCK_NEVER = -1
 
@@ -140,6 +163,7 @@ fun SettingsContent(
     autofillEnabled: Boolean = false,
     sync: SyncIndicator = SyncIndicator.LOCAL,
     server: String? = null,
+    serverRelease: ServerRelease? = null,
 ) {
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -173,7 +197,7 @@ fun SettingsContent(
             AppearanceGroup(settings, language, actions) { picker = it }
             DataGroup(statusText, actions)
             DiagnosticsGroup(actions)
-            AboutGroup(version)
+            AboutGroup(version, serverRelease)
         }
         Box(Modifier.padding(padding), contentAlignment = Alignment.TopCenter) {
             val scrolling =
@@ -488,6 +512,13 @@ private fun AppearanceGroup(
             onCheckedChange = actions.onGridLayout,
             subtitle = stringResource(R.string.grid_body),
         )
+        SettingsSwitchRow(
+            Icons.Filled.DensitySmall,
+            stringResource(R.string.compact_title),
+            checked = settings.compactCards,
+            onCheckedChange = actions.onCompactCards,
+            subtitle = stringResource(R.string.compact_body),
+        )
     }
 }
 
@@ -530,8 +561,16 @@ private fun DataGroup(
     }
 }
 
+private const val SOURCE_URL = "https://github.com/alforjadigital/UltimateOTP"
+
 @Composable
-private fun AboutGroup(version: String) {
+private fun AboutGroup(
+    version: String,
+    server: ServerRelease?,
+) {
+    val browser = LocalUriHandler.current
+    var credits by rememberSaveable { mutableStateOf(false) }
+    if (credits) CreditsDialog { credits = false }
     SettingsGroup(stringResource(R.string.section_about)) {
         Row(
             Modifier.fillMaxWidth().segment().padding(Space.Lg),
@@ -548,11 +587,50 @@ private fun AboutGroup(version: String) {
                 )
             }
         }
+        if (server != null) {
+            SettingsRow(
+                Icons.Filled.Dns,
+                stringResource(R.string.about_server_title),
+                subtitle =
+                    when (server) {
+                        ServerRelease.Asking -> stringResource(R.string.about_server_asking)
+                        is ServerRelease.Known -> stringResource(R.string.about_version, server.version)
+                        ServerRelease.Old -> stringResource(R.string.about_server_old)
+                        ServerRelease.Unreachable -> stringResource(R.string.about_server_unreachable)
+                    },
+            )
+        }
         SettingsRow(
             Icons.Filled.Gavel,
             stringResource(R.string.about_license_title),
             subtitle = stringResource(R.string.about_license_body),
         )
-        SettingsRow(Icons.Filled.Code, stringResource(R.string.about_icons_title), subtitle = stringResource(R.string.about_icons_body))
+        SettingsRow(
+            Icons.Filled.Code,
+            stringResource(R.string.source_code),
+            subtitle = SOURCE_URL.removePrefix("https://"),
+            // A phone may have no browser: then there is nothing to open.
+            onClick = { runCatching { browser.openUri(SOURCE_URL) } },
+        )
+        SettingsRow(
+            Icons.Filled.Image,
+            stringResource(R.string.about_icons_title),
+            subtitle = stringResource(R.string.about_icons_body),
+            onClick = { credits = true },
+        )
     }
+}
+
+/** Where the brand logos come from, with the licence texts they ask for. */
+@Composable
+private fun CreditsDialog(onDismiss: () -> Unit) {
+    val text = remember { IconPack.credits() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close_menu)) } },
+        title = { Text(stringResource(R.string.about_icons_title)) },
+        text = {
+            Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState()))
+        },
+    )
 }

@@ -148,6 +148,11 @@ fun CodesScreen(
         }
     }
 
+    // The last account of the chosen tag is gone, and its chip with it: back to the whole list.
+    LaunchedEffect(items, tag) {
+        if (items.isNotEmpty() && tag != null && tag !in allTags(items)) tag = null
+    }
+
     fun find(id: String?): VaultItem? = id?.let { s -> items.firstOrNull { it.id.toString() == s } }
     val ui =
         CodesUi(
@@ -155,6 +160,7 @@ fun CodesScreen(
             searching = searching,
             tag = tag,
             grid = settings.gridLayout,
+            compact = settings.compactCards,
             manualOrder = settings.sortMode == SortMode.MANUAL,
             addMenu = addMenu,
             detailId = find(detailId)?.id,
@@ -220,11 +226,12 @@ fun CodesScreen(
                 onDelete = {
                     deleteId = null
                     menuId = null
-                    order.delete(it.id)
-                    scope.launch {
-                        snackbar.currentSnackbarData?.dismiss()
-                        val result = snackbar.showSnackbar(trashedText, actionLabel = undoText, duration = SnackbarDuration.Long)
-                        if (result == SnackbarResult.ActionPerformed) order.undoDelete(it.id)
+                    order.delete(it.id) {
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            val result = snackbar.showSnackbar(trashedText, actionLabel = undoText, duration = SnackbarDuration.Long)
+                            if (result == SnackbarResult.ActionPerformed) order.undoDelete(it.id)
+                        }
                     }
                 },
                 onTrash = onTrash,
