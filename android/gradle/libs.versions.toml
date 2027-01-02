@@ -18,7 +18,7 @@ navigation = "2.10.2"
 hiltNavigationCompose = "1.4.0"
 room = "3.0.3"
 datastore = "1.2.1"
-biometric = "1.1.0"
+biometric = "1.4.0"
 camerax = "1.6.2"
 zxing = "3.5.4"
 # The official libsodium, built by github.com/alforjadigital/ultimate-sodium. Dependabot proposes its new versions.
