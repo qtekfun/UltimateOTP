@@ -123,7 +123,7 @@ Non-blocking steps print a `::warning::` with their result; promote them to bloc
 three times on an emulator. Note that on that test the system prompt is shown now (the app asks the
 person to authenticate instead of dying), so the test driver must confirm the PIN to get past it.
 
-## The 32-bit ABI and the key derivation
+## The memory of the key derivation
 
 Password keys are Argon2id with libsodium's *sensitive* limits, 4 passes over 1 GiB, falling back
 to 8 x 512 MiB and 16 x 256 MiB (crypto-format.md section 4.1). On Android a failed 1 GiB `mmap` is
@@ -140,16 +140,9 @@ with 1.5x headroom.
   unreadable by a client that enforces the limit), and reproduces PyNaCl's key for the same inputs.
   A device whose ladder starts elsewhere opens what another device wrote, because the reader uses
   the stored parameters, never its own ladder.
-* **32-bit.** libsodium's `crypto_pwhash` takes `size_t memlimit`. `LibSodium` passes a
-  `NativeLong` (4 bytes on `armeabi-v7a`/`x86`): a 64-bit integer there would shift the following arguments. The test asserts every rung
-  fits a signed 32-bit `NativeLong`, so a ladder edit above 2 GiB fails on the JVM. The APK ships
-  all four ABIs. What no test here shows is a 1 GiB allocation inside a 32-bit process's address
-  space on a phone; the experimental `x86 / API 30` CI entry runs the same Argon2id test on a
-  32-bit emulator image, which is the closest proxy available without an ARM device.
-  Status (2026-10-14): that job runs on the `google_apis` x86 API 30 image, because the `default` one
-  does not exist on the runners. It is **flaky and advisory**: it has both passed and failed
-  (KB-6). It is the only evidence of the key derivation with a 4-byte `size_t`; real armeabi-v7a
-  hardware is still untested.
+* **64-bit only.** Since 0.10.0 the app ships for `arm64-v8a` and `x86_64`, and Android does not install it on
+  anything else. A 32-bit process could not always find 1 GiB of address space in one piece (KB-6), and creating an
+  account needs it.
 
 ## Known bugs the suite found
 
@@ -165,7 +158,7 @@ production code was not changed; KB-3 has since been fixed (below) and its tests
 | ~~KB-3~~ **closed** | `RootViewModel.create`, `SignupViewModel.go`, `LoginViewModel.go` | `AuthenticationRequiredException` (a Keystore key with `setUserAuthenticationRequired(true)` and a 30 s window, which is every phone with a screen lock) is not an `IOException`, `CryptoException` or `ApiException`, so no handler matches and the coroutine ends the process. It happens when the vault key is first written (tap "Create account") and again at the end of sign-up, after a person has read an email and typed a password for more than 30 s. At that point the server has already created the account (`201`) and the device has not stored its keys: a retry meets `email_taken` | `ExpiredAuthenticationTest` |
 | KB-4 | manifest | The app tells the user to enroll on a LAN address (`EnrollmentPolicy` accepts `http://192.168...`), but the manifest has no network security config, and since Android 9 cleartext HTTP is refused for targetSdk 28+: every plain-http LAN URL fails as a network error | `CleartextPolicyTest` |
 | KB-5 | sign-up / login / sync screens | Form fields are `remember`, not `rememberSaveable`: unfolding or rotating the phone empties the server address, email and code. The step and the recovery words are kept (they live in the view model) | `SignupUiTest` |
-| KB-6 | `PasswordKdf` on 32-bit processes | A 32-bit process (armeabi-v7a, the x86 API 30 emulator) cannot always allocate the 1 GiB Argon2id needs: `KdfMaxStepTest` failed with `crypto_pwhash failed (out of memory?)` and `Argon2id needs at least 1024 MiB`. Creating a new account requires the 1024 MiB step, so it can fail there; it affects only 32-bit devices. The 32-bit emulator job is advisory for this reason. Decision pending: a smaller first rung for 32-bit (the reader already follows the stored parameters), or document 64-bit as a requirement. |
+| ~~KB-6~~ **closed** | `PasswordKdf` on 32-bit processes | A 32-bit process (armeabi-v7a, the x86 API 30 emulator) cannot always allocate the 1 GiB Argon2id needs: `KdfMaxStepTest` failed with `crypto_pwhash failed (out of memory?)` and `Argon2id needs at least 1024 MiB`. Creating a new account requires the 1024 MiB step, so it can fail there; it affects only 32-bit devices. **Closed in 0.10.0:** the app is 64-bit only. |
 
 ### KB-3, closed: how
 
@@ -221,8 +214,7 @@ libraries' consumer rules already keep them (the mapping check shows names only,
   `BIOMETRIC_STRONG or DEVICE_CREDENTIAL` flow of `MainActivity.authenticate` are not driven by
   any test.
 * **Memory pressure.** The emulator has 4 GiB; a phone has other apps and a low-memory killer with
-  vendor policies. No test makes a 1 GiB Argon2id compete with real memory pressure, and no ARM
-  device runs the `armeabi-v7a` build.
+  vendor policies. No test makes a 1 GiB Argon2id compete with real memory pressure.
 * **Foldable behaviour.** The Robolectric tests use the two window sizes and a recreate; they do not
   run the real hinge, `WindowManager` posture, multi-window, or a process death while folded.
   Compose is not adaptive in this app (single column on both displays); nothing checks that the

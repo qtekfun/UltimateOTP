@@ -203,7 +203,6 @@ jobs:
     name: device (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
@@ -212,17 +211,6 @@ jobs:
             api: 34
             arch: x86_64
             target: default
-            suite: full
-            experimental: false
-          # A 32-bit ABI, where size_t is 4 bytes (armeabi-v7a on real phones). It only runs the
-          # Argon2id test, and may not fail the workflow. There is no `default` x86 image for API 30
-          # on the runners ("Failed to find package"), so this one uses the Google APIs image.
-          - name: x86 (32-bit), API 30
-            api: 30
-            arch: x86
-            target: google_apis
-            suite: kdf
-            experimental: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -274,7 +262,6 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           UOTP_SERVER: http://10.0.2.2:8047
-          UOTP_SUITE: ${{ matrix.suite }}
         with:
           api-level: ${{ matrix.api }}
           arch: ${{ matrix.arch }}

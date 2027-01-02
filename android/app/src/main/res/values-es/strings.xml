@@ -356,4 +356,5 @@
     <string name="icon_search">Buscar en los logos incluidos</string>
     <string name="icon_none">Ningún logo incluido tiene ese nombre. Puedes elegir una imagen.</string>
     <string name="icon_unreadable">No se ha podido leer esa imagen. Prueba con otra.</string>
+    <string name="source_code">Código fuente</string>
 </resources>

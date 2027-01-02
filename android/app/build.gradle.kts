@@ -30,6 +30,8 @@ android {
         versionCode = versionCodeOf(appVersion)
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 64-bit only: a 32-bit process cannot always find the 1 GiB in one piece that Argon2id needs (docs/testing.md).
+        ndk.abiFilters += listOf("arm64-v8a", "x86_64")
     }
 
     buildTypes {
@@ -71,8 +73,6 @@ android {
         // The JNA AAR and the libsodium AAR both carry native libraries; keep them uncompressed
         // and page-aligned (16 KB devices).
         jniLibs.useLegacyPackaging = false
-        // JNA still ships ABIs Android dropped long ago.
-        jniLibs.excludes += listOf("lib/armeabi/**", "lib/mips/**", "lib/mips64/**")
         // Reproducible builds: without this AGP strips the prebuilt libraries with the NDK it finds in
         // the SDK, so the APK depends on whether an NDK is installed and on its version (a build
         // machine without one keeps the symbols). Packaging them as they come makes the APK the

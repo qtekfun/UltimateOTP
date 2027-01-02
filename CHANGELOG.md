@@ -14,7 +14,7 @@ has the version of the release since 0.9.0-rc.2, and the API contract (`contract
 
 ## [Unreleased]
 
-## [0.10.0] - 2027-01-01
+## [0.10.0] - 2027-01-02
 
 Android `versionCode` 100099. API contract 2.2.0 (additive).
 
@@ -22,9 +22,10 @@ Android `versionCode` 100099. API contract 2.2.0 (additive).
 - 5,213 logos instead of 171, 1,839 of them in colour, from Simple Icons (CC0) and 2fa.directory (MIT).
 - Compact cards, in the list and in the grid (Settings, Appearance).
 - Settings show the version of the app and that of the server. Only the devices of an account can ask the server for it.
-- The licences of the logos, in Settings, About.
+- The licences of the logos and a link to the source code, in Settings, About.
 
 ### Changed
+- **The app needs a 64-bit phone.** On a 32-bit one, creating an account could fail for lack of memory. Android does not install this version there; the previous one keeps working.
 - Every deletion asks for the fingerprint or the screen lock, also right after opening the app.
 - The trash says how many days each account has left, and the delete question says that it goes there for 30 days.
 

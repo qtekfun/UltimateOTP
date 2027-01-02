@@ -25,7 +25,6 @@ import org.junit.runner.RunWith
  * minified build derives the same key through the sign-up journey.
  *
  * It also records what this device would choose: `availMem`, the first rung that fits, the ABI.
- * A 32-bit ABI (`x86` image in CI, `armeabi-v7a` on a phone) is where `size_t` is 4 bytes.
  */
 @RunWith(AndroidJUnit4::class)
 class KdfMaxStepTest {
