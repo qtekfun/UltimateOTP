@@ -9,7 +9,7 @@ The app is not in the Play Console yet. The first bundle goes by hand, as Google
 
 ## Every release goes by itself
 
-`release.yml` signs the bundle with the upload key in its job `sign-bundle` and keeps it in the release, next to the APK, with its SHA-256. The last job, `play`, sends that same file to internal testing with `tools/release/play_upload.py` and the notes of `fastlane/metadata`. It never touches another track: closed testing, open testing and production are always done by a person in the console.
+`release.yml` signs the bundle with the upload key in its job `sign-bundle` and keeps it in the release, next to the APK, with its SHA-256. The last job, `play`, sends that same file to internal testing and, once a person has released a first version in closed testing, there too, with `tools/release/play_upload.py` and the notes of `fastlane/metadata`. The closed testing track it uses is the one every app has (*Alpha*), not one made by hand. It never touches open testing or production: those are always done by a person in the console.
 
 It runs after the release is published. If Google refuses, the release is out all the same and only that job has to be run again. The **Release** workflow run by hand signs the bundle and logs in to Google, and sends nothing.
 

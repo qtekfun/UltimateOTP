@@ -13,7 +13,8 @@ import play_upload as play
 
 
 class FakePlay:
-    def __init__(self, code=7, refuse_completed=None):
+    def __init__(self, code=7, refuse_completed=None, tracks=()):
+        self.tracks, self.sent = list(tracks), {}
         self.code, self.refuse_completed, self.calls, self.status = code, refuse_completed, [], None
 
     def __call__(self, method, url, body=None, headers=None):
@@ -30,8 +31,12 @@ class FakePlay:
             return {"listings": [{"language": "en-US"}, {"language": "fr-FR"}]}
         if path.endswith("/details"):
             return {"defaultLanguage": "es-ES"}
+        if path.endswith("/tracks"):
+            return {"tracks": self.tracks}
         if "/tracks/" in path:
             self.track = json.loads(body)
+            assert path.endswith("/" + self.track["track"])
+            self.sent[self.track["track"]] = self.track["releases"]
             self.status = self.track["releases"][0]["status"]
             return {}
         if path.endswith(":commit"):
@@ -56,12 +61,26 @@ class PlayUploadTest(unittest.TestCase):
     def publish(self, fake):
         return play.publish(self.bundle, 7, "bearer", fake, self.root)
 
-    def test_goes_to_internal_testing_and_nowhere_else(self):
-        fake = FakePlay()
-        self.assertEqual("completed", self.publish(fake))
-        self.assertEqual([("PUT", "/edits/e1/tracks/internal")], [c for c in fake.calls if "/tracks" in c[1]])
-        self.assertEqual(["7"], fake.track["releases"][0]["versionCodes"])
-        self.assertEqual(("POST", "/edits/e1:commit"), fake.calls[-1])
+    def test_goes_only_to_internal_testing_until_closed_testing_is_in_use(self):
+        draft = {"track": "alpha", "releases": [{"status": "draft", "versionCodes": ["6"]}]}
+        for tracks in ([], [{"track": "alpha"}], [draft], [{"track": "alpha", "releases": [{"status": "completed"}]}]):
+            fake = FakePlay(tracks=tracks)
+            self.assertEqual(("completed", ["internal"]), self.publish(fake))
+            self.assertEqual(["internal"], list(fake.sent))
+            self.assertEqual(["7"], fake.sent["internal"][0]["versionCodes"])
+            self.assertEqual(("POST", "/edits/e1:commit"), fake.calls[-1])
+
+    def test_goes_to_closed_testing_too_once_a_person_released_there(self):
+        fake = FakePlay(tracks=[{"track": "alpha", "releases": [{"status": "completed", "versionCodes": ["6"]}]}])
+        self.assertEqual(("completed", ["internal", "alpha"]), self.publish(fake))
+        self.assertEqual(["7"], fake.sent["alpha"][0]["versionCodes"])
+        self.assertEqual(fake.sent["internal"], fake.sent["alpha"])
+
+    def test_never_touches_open_testing_production_or_tracks_made_by_hand(self):
+        live = [{"status": "completed", "versionCodes": ["6"]}]
+        fake = FakePlay(tracks=[{"track": name, "releases": live} for name in ("production", "beta", "friends", "alpha")])
+        self.publish(fake)
+        self.assertEqual({"internal", "alpha"}, set(fake.sent))
 
     def test_notes_only_in_the_languages_of_the_listing_and_cut_to_the_limit(self):
         fake = FakePlay()
@@ -71,7 +90,7 @@ class PlayUploadTest(unittest.TestCase):
 
     def test_leaves_a_draft_while_google_takes_nothing_else(self):
         fake = FakePlay(refuse_completed="Only releases with status draft may be created on draft app.")
-        self.assertEqual("draft", self.publish(fake))
+        self.assertEqual(("draft", ["internal"]), self.publish(fake))
 
     def test_any_other_refusal_is_an_error(self):
         with self.assertRaises(play.PlayError):
@@ -81,12 +100,12 @@ class PlayUploadTest(unittest.TestCase):
         fake = FakePlay(code=8)
         with self.assertRaises(play.PlayError):
             self.publish(fake)
-        self.assertFalse([c for c in fake.calls if "/tracks" in c[1] or c[1].endswith(":commit")])
+        self.assertFalse([c for c in fake.calls if "/tracks/" in c[1] or c[1].endswith(":commit")])
 
     def test_the_check_changes_nothing(self):
-        fake = FakePlay()
-        play.check("bearer", fake)
-        self.assertEqual([("POST", "/edits"), ("DELETE", "/edits/e1")], fake.calls)
+        fake = FakePlay(tracks=[{"track": "internal", "releases": [{"status": "completed", "versionCodes": ["6"]}]}])
+        self.assertEqual({"internal": ["6"]}, play.check("bearer", fake))
+        self.assertEqual([("POST", "/edits"), ("GET", "/edits/e1/tracks"), ("DELETE", "/edits/e1")], fake.calls)
 
     def test_the_signature_of_the_login_is_valid(self):
         key = self.root / "k.pem"
