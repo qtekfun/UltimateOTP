@@ -12,6 +12,7 @@ import com.alforjadigital.ultimateotp.core.otp.OtpAuthUri
 import com.alforjadigital.ultimateotp.core.vault.VaultRepository
 import com.alforjadigital.ultimateotp.core.vault.db.VaultDatabase
 import com.alforjadigital.ultimateotp.core.vault.secure.InMemorySecretStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,7 +56,7 @@ class EntryOrderViewModelTest {
 
     /** The ids of the first list of entries that satisfies [done]; the view model works on its own scope. */
     private suspend fun waitFor(done: (List<com.alforjadigital.ultimateotp.core.sync.model.VaultItem>) -> Boolean) =
-        kotlinx.coroutines.withTimeout(10_000) { vault.items.first(done).map { it.id } }
+        withTimeout(10_000) { vault.items.first(done).map { it.id } }
 
     private fun secret(i: Int) = "JBSWY3DPEHPK3PX" + "ABCDEFGH"[i]
 
@@ -67,7 +69,7 @@ class EntryOrderViewModelTest {
             val job = model.entries.onEach { }.launchIn(kotlinx.coroutines.CoroutineScope(Dispatchers.Main))
             assertEquals(ids, model.entries.first { it.size == 4 }.map { it.id })
 
-            var deleted = 0
+            val deleted = CompletableDeferred<Unit>()
             now += 10
             model.move(0, 2)
             assertEquals(listOf(ids[1], ids[2], ids[0], ids[3]), waitFor { it.size == 4 && it[0].id == ids[1] })
@@ -78,9 +80,10 @@ class EntryOrderViewModelTest {
             model.move(1, 1)
             assertEquals(listOf(ids[1], ids[2], ids[0], ids[3]), vault.items.first().map { it.id })
 
-            model.delete(ids[0]) { deleted++ }
+            model.delete(ids[0]) { check(deleted.complete(Unit)) }
             assertEquals(listOf(ids[1], ids[2], ids[3]), waitFor { it.size == 3 })
-            assertEquals(1, deleted)
+            // The list may change a moment before the view model says so.
+            withTimeout(10_000) { deleted.await() }
             model.undoDelete(ids[0])
             assertTrue(ids[0] in waitFor { it.size == 4 })
             job.cancel()
