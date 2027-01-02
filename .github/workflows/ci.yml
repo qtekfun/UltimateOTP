@@ -5,6 +5,8 @@ name: CI
 
 on:
   pull_request:
+  # By hand, and by checksums.yml.
+  workflow_dispatch:
   push:
     branches: [master]
   # A vulnerability can be published without a change here.

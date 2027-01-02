@@ -21,7 +21,7 @@ datastore = "1.2.1"
 biometric = "1.1.0"
 camerax = "1.6.2"
 zxing = "3.5.4"
-# The official libsodium, built by github.com/alforjadigital/ultimate-sodium. Renovate proposes its new versions.
+# The official libsodium, built by github.com/alforjadigital/ultimate-sodium. Dependabot proposes its new versions.
 sodium = "1.0.23-2"
 jna = "5.19.1"
 # X-Wing only (docs/crypto-format.md): Bouncy Castle was chosen when libsodium had no post-quantum KEM.

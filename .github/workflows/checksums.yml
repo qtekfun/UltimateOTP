@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: 2026 UltimateOTP contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Renovate changes versions, not android/gradle/verification-metadata.xml: that takes running Gradle with the new
-# versions, which its machine must not do. This workflow refreshes the checksums on the branch of Renovate.
+# Dependabot changes versions, not android/gradle/verification-metadata.xml. This workflow refreshes the checksums
+# on its branch.
 #
-# The new versions run (Gradle plugins, libraries, tests) in a job without secrets. Another job, which runs
-# nothing of the project, commits the checksum file and nothing else. It pushes with CHECKSUMS_TOKEN, a token
-# for this repository only: a push with the automatic token would not start the CI again.
+# The new versions run (Gradle plugins, libraries, tests) in a job that can only read. Another job, which runs
+# nothing of the project, commits the checksum file and nothing else. A push with the automatic token does not
+# start the CI, so that job starts it: its result is the one that lets the pull request merge.
 name: Checksums
 
 on:
@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   refresh:
-    if: github.event.pull_request.user.login == 'renovate[bot]'
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     outputs:
@@ -75,11 +75,13 @@ jobs:
     if: needs.refresh.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.ref }}
-          token: ${{ secrets.CHECKSUMS_TOKEN }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -89,12 +91,15 @@ jobs:
       - name: Commit the checksums
         env:
           EXPECTED: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Renovate changed the branch meanwhile: its own run refreshes it.
+          # Dependabot changed the branch meanwhile: its own run refreshes it.
           test "$(git rev-parse HEAD)" = "$EXPECTED" || { echo "The branch has moved"; exit 0; }
-          # As Renovate, whose branch this is: it leaves alone the branches where others commit.
-          git config user.name "$(git log -1 --format=%an)"
-          git config user.email "$(git log -1 --format=%ae)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add android/gradle/verification-metadata.xml
-          git commit -m "build: refresh the dependency checksums"
+          # With these words Dependabot goes on updating the branch.
+          git commit -m "build: refresh the dependency checksums [dependabot skip]"
           git push
+          gh workflow run ci.yml --ref "$BRANCH"

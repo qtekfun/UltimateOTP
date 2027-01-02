@@ -13,7 +13,7 @@
 # Exit code: 0 clean, 1 findings, 2 not run.
 set -uo pipefail
 
-# Renovate keeps it up to date, digest included.
+# The version and its digest change together, by hand.
 ZAP=zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
 
 cd "$(git rev-parse --show-toplevel)" || exit 2

@@ -11,7 +11,7 @@
 # Exit code: 0 clean, 1 findings, 2 not run.
 set -uo pipefail
 
-# Renovate keeps both images up to date, digest included.
+# Each version and its digest change together, by hand.
 MOBSF=opensecurity/mobile-security-framework-mobsf:v4.7.1@sha256:1b45341273da0e3e520a979903b5c75a5814d165e31e3093fe20540ae70dec96
 GITLEAKS=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
