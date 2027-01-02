@@ -15,6 +15,7 @@ curl -fsSL --retry 5 --retry-all-errors -o "$zip" "https://dl.google.com/android
 echo "$SHA256  $zip" | sha256sum -c -
 mkdir -p "$ANDROID_HOME/cmdline-tools"
 unzip -q "$zip" -d "$ANDROID_HOME/cmdline-tools"
+rm -rf "$ANDROID_HOME/cmdline-tools/latest" # the one of the machine
 mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
 rm "$zip"
 "$ANDROID_HOME/cmdline-tools/latest/bin/android" --no-metrics --sdk="$ANDROID_HOME" sdk install "${PACKAGES[@]}" > /dev/null

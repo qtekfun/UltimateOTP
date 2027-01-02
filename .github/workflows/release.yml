@@ -19,11 +19,8 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# The machine of the runners is small and shared: this wins over gradle.properties.
-env:
-  GRADLE_OPTS: >-
-    -Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false
-    -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+permissions:
+  contents: read
 
 jobs:
   apk:
@@ -34,7 +31,7 @@ jobs:
       publish: ${{ steps.v.outputs.publish }}
       code: ${{ steps.code.outputs.code }}
     steps:
-      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -65,12 +62,12 @@ jobs:
           awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {found=1; next} found && /^## \[/ {exit} found {print}' \
             CHANGELOG.md > notes.md
 
-      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: https://github.com/gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Android SDK
         run: tools/ci/install-android-sdk.sh
@@ -87,7 +84,7 @@ jobs:
             < android/app/build/outputs/apk/release/output-metadata.json)
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
-      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-apk
           path: |
@@ -96,7 +93,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-bundle
           path: android/app/build/outputs/bundle/release/app-release.aab
@@ -109,19 +106,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
             tools/release
             tools/ci
 
-      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsigned-apk
           path: unsigned
 
-      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
@@ -184,7 +181,7 @@ jobs:
           cat "$apk.sha256" >> "$GITHUB_STEP_SUMMARY"
           cp "$(find unsigned -name notes.md)" notes.md
 
-      - uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk
           path: |
@@ -198,16 +195,16 @@ jobs:
     if: needs.apk.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: apk
 
-      # A draft until both files are in it: nobody finds a release without its APK.
       - name: Publish the release
         env:
-          TOKEN: ${{ github.token }}
-          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.apk.outputs.version }}
         run: |
           apk="UltimateOTP-$VERSION.apk"
@@ -215,22 +212,8 @@ jobs:
           # The backticks are Markdown for the notes, not a command.
           # shellcheck disable=SC2016
           printf '\nSHA-256: `%s`\n' "$(cut -d' ' -f1 "$apk.sha256")" >> notes.md
-          api() { curl -fsS --retry 3 -H "Authorization: token $TOKEN" "$@"; }
-          python3 - > release.json <<'PY'
-          import json, os, pathlib
-          print(json.dumps({
-              "tag_name": os.environ["GITHUB_REF_NAME"],
-              "name": "UltimateOTP " + os.environ["VERSION"],
-              "body": pathlib.Path("notes.md").read_text(),
-              "draft": True,
-          }))
-          PY
-          id=$(api -H 'Content-Type: application/json' -d @release.json "$API" \
-            | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
-          for file in "$apk" "$apk.sha256"; do
-            api -o /dev/null -F "attachment=@$file" "$API/$id/assets?name=$file"
-          done
-          api -o /dev/null -X PATCH -H 'Content-Type: application/json' -d '{"draft": false}' "$API/$id"
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "UltimateOTP $VERSION" --notes-file notes.md --latest
 
   play:
     needs: [apk, sign, publish]
@@ -238,19 +221,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
             tools/release
             fastlane/metadata
 
-      - uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsigned-bundle
           path: bundle
 
-      - uses: https://github.com/actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
@@ -298,7 +281,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

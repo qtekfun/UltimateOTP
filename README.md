@@ -2,6 +2,14 @@
 
 Self-hosted, end-to-end encrypted OTP authenticator: Android app + Python backend.
 
+[![CI](https://github.com/alforjadigital/UltimateOTP/actions/workflows/ci.yml/badge.svg)](https://github.com/alforjadigital/UltimateOTP/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/alforjadigital/UltimateOTP?sort=semver)](https://github.com/alforjadigital/UltimateOTP/releases/latest)
+
+<p align="center">
+  <a href="https://github.com/alforjadigital/UltimateOTP/releases/latest"><img src="https://raw.githubusercontent.com/rubenpgrady/get-it-on-github/refs/heads/main/get-it-on-github.png" alt="Get it on GitHub" height="80"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/alforjadigital/UltimateOTP"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="80"></a>
+</p>
+
 Like Ente Auth, the app starts with a choice: **Create account** (email, emailed code, password
 and a 24-word recovery key, on a server where the owner opened sign-up with
 `UOTP_SIGNUP=enabled`), **Log in** (email, code, password, recovery key) or **Use without a server**. An

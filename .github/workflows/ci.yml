@@ -1,0 +1,301 @@
+# SPDX-FileCopyrightText: 2026 UltimateOTP contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  # A vulnerability can be published without a change here.
+  schedule:
+    - cron: "23 5 * * 1"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install the locked dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: |
+          uv run --frozen ruff check .
+          uv run --frozen ruff format --check .
+
+      - name: OpenAPI contract is valid
+        run: uv run --frozen openapi-spec-validator ../contracts/openapi.yaml
+
+      - name: Tests with coverage
+        run: |
+          uv run --frozen coverage run -m pytest
+          uv run --frozen coverage report
+
+      # The finished image is scanned where it is built, before it is published (docs/testing.md).
+      - name: Known vulnerabilities in the image the server starts from
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          tools/ci/install-tools.sh grype
+          tools/security/scan-image.sh
+
+  check:
+    # One heavy job at a time: two do not fit in the memory of the machine.
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Lint the workflows and the scripts of the CI
+        run: |
+          tools/ci/install-tools.sh actionlint
+          actionlint -color
+
+      - name: Test the upload to Google Play
+        run: python3 -m unittest discover -s tools/release
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      - name: Check and build
+        working-directory: android
+        run: ./gradlew check
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: |
+            android/**/build/reports/tests
+            android/**/build/reports/kover
+            android/**/build/reports/lint-results-*.html
+          retention-days: 14
+
+      - name: Release APK, for the apk-security job
+        working-directory: android
+        run: ./gradlew assembleRelease
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-to-scan
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/reports/licensee/androidRelease/artifacts.json
+          if-no-files-found: error
+          retention-days: 3
+
+  # After the build, over the very APK it made: nothing is compiled twice.
+  apk-security:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-to-scan
+          path: android/app/build
+
+      - name: gitleaks and osv-scanner
+        run: tools/ci/install-tools.sh gitleaks osv-scanner
+
+      - name: Known vulnerabilities in the libraries of the app and of the server
+        run: tools/security/scan-deps.sh
+
+      - name: Static analysis of the APK
+        if: ${{ !cancelled() }}
+        run: tools/security/scan-apk.sh android/app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: security-reports
+          path: |
+            build/security/*.json
+            build/security/deps-*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The Android sync engine against the real Python server: two processes, over HTTP.
+  contract:
+    # One heavy job at a time: two do not fit in the memory of the machine.
+    needs: apk-security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: tools/ci/install-android-sdk.sh
+
+      - name: Sync engine against the real server
+        working-directory: android
+        run: ./gradlew :core:sync:contractTest
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: contract-reports
+          path: android/core/sync/build/reports/tests/contractTest
+          if-no-files-found: ignore
+          retention-days: 7
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Every commit of the branch.
+      - name: gitleaks
+        run: |
+          tools/ci/install-tools.sh gitleaks
+          gitleaks git --redact --verbose --no-banner .
+
+  device:
+    name: device (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x86_64, API 34
+            api: 34
+            arch: x86_64
+            target: default
+            suite: full
+            experimental: false
+          # A 32-bit ABI, where size_t is 4 bytes (armeabi-v7a on real phones). It only runs the
+          # Argon2id test, and may not fail the workflow. There is no `default` x86 image for API 30
+          # on the runners ("Failed to find package"), so this one uses the Google APIs image.
+          - name: x86 (32-bit), API 30
+            api: 30
+            arch: x86
+            target: google_apis
+            suite: kdf
+            experimental: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The server the app talks to: sign-up open, no email (there is no relay in CI). The emulator
+      # reaches the host's loopback as 10.0.2.2.
+      - name: Start the server
+        working-directory: server
+        env:
+          UOTP_DATA_DIR: ${{ runner.temp }}/uotp-data
+          UOTP_MIGRATIONS_DIR: ${{ github.workspace }}/contracts/db/migrations
+          UOTP_HOST: 127.0.0.1
+          UOTP_PORT: "8047"
+          UOTP_SIGNUP: enabled
+          UOTP_EMAIL_VERIFICATION: disabled
+          UOTP_RATELIMIT_ENABLED: "false"
+          UOTP_LOG_LEVEL: INFO
+        run: |
+          mkdir -p "$UOTP_DATA_DIR"
+          uv run --frozen ultimateotp migrate
+          nohup uv run --frozen ultimateotp api > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8047/otp/v1/server-info && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+
+      - name: Instrumented tests on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          UOTP_SERVER: http://10.0.2.2:8047
+          UOTP_SUITE: ${{ matrix.suite }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: ${{ matrix.arch }}
+          target: ${{ matrix.target }}
+          profile: pixel_6
+          # 1 GiB of Argon2id needs 1.5 GiB free to be chosen: give the guest room to show that.
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash .github/scripts/device-tests.sh
+
+      - name: Server log
+        if: always()
+        run: cat "$RUNNER_TEMP/server.log" || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: device-reports-${{ matrix.arch }}
+          path: |
+            android/app/build/reports/androidTests
+            android/app/build/outputs/androidTest-results
+          if-no-files-found: ignore
+          retention-days: 7

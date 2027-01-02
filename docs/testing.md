@@ -26,7 +26,7 @@ seen to pass.
 | 10 | Test guard | `android/config/testguard` | every module's unit tests | No `@Test` method returns a value (JUnit would skip it silently); no test is disabled without `KNOWN BUG` | Tests that pass for the wrong reason in other ways |
 | 11 | Coverage floors | Kover (`koverVerify`), coverage.py (`fail_under`) | `check`, CI `server` | Coverage cannot fall below today's | That covered lines are well asserted |
 
-CI (`.forgejo/workflows/ci.yml`) runs on every pull request and on `master`: `server`, `check` (Android), `contract`
+CI (`.github/workflows/ci.yml`) runs on every pull request and on `master`: `server`, `check` (Android), `contract`
 and `secrets`. The release workflow still runs `./gradlew check` itself; tag only a commit whose CI is green, because
 it does not run layers 1 to 3 and 8.
 

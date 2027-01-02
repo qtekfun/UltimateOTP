@@ -14,7 +14,7 @@
   "minimumReleaseAge": "3 days",
   "packageRules": [
     {
-      "description": "Libraries, plugins and Gradle itself. Their checksums are refreshed by .forgejo/workflows/checksums.yml",
+      "description": "Libraries, plugins and Gradle itself. Their checksums are refreshed by .github/workflows/checksums.yml",
       "matchManagers": [
         "gradle",
         "gradle-wrapper"
