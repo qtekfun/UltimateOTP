@@ -14,6 +14,11 @@ has the version of the release since 0.9.0-rc.2, and the API contract (`contract
 
 ## [Unreleased]
 
+### Added
+
+- Every release also carries the app bundle for Google Play (`.aab`), signed with the upload key. It cannot be
+  installed on a phone: use the APK.
+
 ## [0.10.0] - 2027-01-02
 
 Android `versionCode` 100099. API contract 2.2.0 (additive).
