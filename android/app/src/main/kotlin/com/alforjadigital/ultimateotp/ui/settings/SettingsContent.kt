@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
@@ -71,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -559,11 +561,14 @@ private fun DataGroup(
     }
 }
 
+private const val SOURCE_URL = "https://github.com/alforjadigital/UltimateOTP"
+
 @Composable
 private fun AboutGroup(
     version: String,
     server: ServerRelease?,
 ) {
+    val browser = LocalUriHandler.current
     var credits by rememberSaveable { mutableStateOf(false) }
     if (credits) CreditsDialog { credits = false }
     SettingsGroup(stringResource(R.string.section_about)) {
@@ -602,6 +607,13 @@ private fun AboutGroup(
         )
         SettingsRow(
             Icons.Filled.Code,
+            stringResource(R.string.source_code),
+            subtitle = SOURCE_URL.removePrefix("https://"),
+            // A phone may have no browser: then there is nothing to open.
+            onClick = { runCatching { browser.openUri(SOURCE_URL) } },
+        )
+        SettingsRow(
+            Icons.Filled.Image,
             stringResource(R.string.about_icons_title),
             subtitle = stringResource(R.string.about_icons_body),
             onClick = { credits = true },

@@ -11,12 +11,10 @@
 #
 # Environment:
 #   UOTP_SERVER   the server as the emulator sees it (default http://10.0.2.2:8047)
-#   UOTP_SUITE    "full" (default) or "kdf" (only the Argon2id test, for the 32-bit image)
 set -u
 cd "$(dirname "$0")/../../android" || exit 1
 
 server="${UOTP_SERVER:-http://10.0.2.2:8047}"
-suite="${UOTP_SUITE:-full}"
 pkg="com.alforjadigital.ultimateotp.smoke"
 args=(--console=plain --stacktrace "-Pandroid.testInstrumentationRunnerArguments.server=${server}")
 failed=()
@@ -45,17 +43,15 @@ advisory() {
 # Unminified: the largest Argon2id step against a PyNaCl key, on this ABI.
 blocking connectedDebugAndroidTest KdfMaxStepTest -Puotp.testBuildType=debug
 
-if [[ "${suite}" == "full" ]]; then
-  # The minified release build. Order matters: the login needs the account the sign-up made, and
-  # Gradle uninstalls the app after each run, so the second run is a fresh install (a second device).
-  blocking connectedSmokeAndroidTest OfflineJourneyTest
-  blocking connectedSmokeAndroidTest SignUpJourneyTest
-  blocking connectedSmokeAndroidTest LoginJourneyTest
-  # Known to fail until the app handles an expired Keystore authentication (docs/testing.md, KB-3),
-  # and dependent on the system document picker.
-  advisory connectedSmokeAndroidTest LockedDeviceSignUpTest
-  advisory connectedSmokeAndroidTest ExportImportJourneyTest
-fi
+# The minified release build. Order matters: the login needs the account the sign-up made, and
+# Gradle uninstalls the app after each run, so the second run is a fresh install (a second device).
+blocking connectedSmokeAndroidTest OfflineJourneyTest
+blocking connectedSmokeAndroidTest SignUpJourneyTest
+blocking connectedSmokeAndroidTest LoginJourneyTest
+# Known to fail until the app handles an expired Keystore authentication (docs/testing.md, KB-3),
+# and dependent on the system document picker.
+advisory connectedSmokeAndroidTest LockedDeviceSignUpTest
+advisory connectedSmokeAndroidTest ExportImportJourneyTest
 
 for name in "${warned[@]}"; do
   echo "::warning title=Advisory device test failed::${name} (non-blocking, see docs/testing.md)"

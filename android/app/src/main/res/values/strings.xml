@@ -354,4 +354,5 @@
     <string name="icon_search">Search the included logos</string>
     <string name="icon_none">No included logo has that name. You can choose an image.</string>
     <string name="icon_unreadable">That image could not be read. Try another one.</string>
+    <string name="source_code">Source code</string>
 </resources>

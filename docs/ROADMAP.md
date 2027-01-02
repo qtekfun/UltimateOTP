@@ -17,7 +17,7 @@ Nothing below has been run on a phone. Each item needs a person with a device be
 - The Keystore authentication prompt (BiometricPrompt, device credential) and the 30 s window.
 - The Autofill service in Chrome, Firefox and real apps.
 - Animations, haptics, predictive back, themed icon, per-app language.
-- Key derivation memory use on low-RAM and 32-bit ARM phones.
+- Key derivation memory use on low-RAM phones.
 - Sharing and saving the error log, and the import file picker.
 
 ## Open

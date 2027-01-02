@@ -56,7 +56,7 @@ compiled by this project or by F-Droid:
 
 | File | In | Source | Licence | Checked |
 |---|---|---|---|---|
-| `lib/<abi>/libsodium.so` (arm64-v8a, armeabi-v7a, x86, x86_64) | `com.qtekfun.sodium:sodium-android` AAR, from the releases of [ultimate-sodium](https://github.com/alforjadigital/ultimate-sodium) | [jedisct1/libsodium](https://github.com/jedisct1/libsodium), the release its author signed, built with its `dist-build` scripts | ISC | the recipe can build it from the same source; GitHub is not one of the repositories F-Droid trusts |
+| `lib/<abi>/libsodium.so` (arm64-v8a, x86_64) | `com.qtekfun.sodium:sodium-android` AAR, from the releases of [ultimate-sodium](https://github.com/alforjadigital/ultimate-sodium) | [jedisct1/libsodium](https://github.com/jedisct1/libsodium), the release its author signed, built with its `dist-build` scripts | ISC | the recipe can build it from the same source; GitHub is not one of the repositories F-Droid trusts |
 | `lib/<abi>/libjnidispatch.so` | `net.java.dev.jna:jna:5.19.1` AAR | [java-native-access/jna](https://github.com/java-native-access/jna) `native/` | Apache-2.0 or LGPL-2.1+ | |
 
 ### What F-Droid's policy requires
